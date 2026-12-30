@@ -1,0 +1,46 @@
+# Quality gates and operational thresholds.
+# The improver agent may NEVER lower faithfulness or signal_honesty thresholds.
+
+pipeline:
+  lookback_hours: 36
+  max_items: 10
+  min_items: 5
+  per_source_cap: 3
+  min_categories: 3
+  thread_threshold: 0.85
+  thread_window_days: 30
+  max_reading_words: 1000
+  subject_max_chars: 70
+  blurb_min_words: 25
+  blurb_max_words: 90
+  lens_max_words: 25
+  heal_max_iterations: 2
+  max_llm_calls_per_run: 100
+
+eval_thresholds:
+  faithfulness_min: 4.0
+  signal_honesty_min: 4.0
+  default_metric_min: 3.0
+  issue_overall_min: 3.5
+  regression_tolerance: 0.1
+  judge_calibration_within_1_min: 0.80
+
+source_health:
+  degraded_after_failures: 3
+  disabled_after_failures: 7
+
+banned_hype_phrases:
+  - "game-changer"
+  - "game changer"
+  - "revolutionary"
+  - "groundbreaking"
+  - "mind-blowing"
+  - "jaw-dropping"
+  - "this changes everything"
+  - "unprecedented"
+  - "agi is here"
+  - "insane"
+  - "shocking"
+  - "must-read"
+  - "secret weapon"
+  - "10x"

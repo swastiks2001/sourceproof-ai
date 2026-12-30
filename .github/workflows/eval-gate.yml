@@ -1,0 +1,32 @@
+name: Eval Gate
+
+on:
+  pull_request:
+    paths:
+      - "prompts/**"
+      - "config/**"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  eval-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync --extra dev
+      - name: Run judge calibration check
+        run: uv run newsletter eval calibrate
+      - name: Run offline golden eval (requires GOOGLE_API_KEY secret)
+        if: ${{ env.GOOGLE_API_KEY != '' }}
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+        run: uv run newsletter eval run --dataset evals/datasets/golden.jsonl

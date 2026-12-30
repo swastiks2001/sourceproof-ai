@@ -1,0 +1,665 @@
+"""Typer CLI entry point for SourceProof AI."""
+
+from __future__ import annotations
+
+import logging
+from datetime import UTC, datetime
+
+import httpx
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from newsletter.config import (
+    get_settings,
+    load_personas_config,
+    load_signal_config,
+    load_sources_config,
+    load_thresholds_config,
+)
+from newsletter.deliver.variants import build_persona_variant
+from newsletter.enrich.artifacts import enrich_article_artifacts
+from newsletter.enrich.github import fetch_trending_ai_repos
+from newsletter.enrich.huggingface import fetch_trending_models
+from newsletter.ingest.arxiv import fetch_arxiv_categories
+from newsletter.ingest.hackernews import fetch_hackernews
+from newsletter.ingest.normalize import RawArticle
+from newsletter.ingest.rss import fetch_rss_feed
+from newsletter.llm.router import ModelRouter
+from newsletter.rag.ask import ask_archive
+from newsletter.render.render import render_daily_issue
+from newsletter.store.db import get_connection, run_migrations
+from newsletter.store.repositories import (
+    fetch_recent_articles,
+    upsert_articles,
+    upsert_artifact,
+    upsert_source_health,
+)
+
+app = typer.Typer(help="SourceProof AI — evidence-first AI newsletter CLI.")
+models_app = typer.Typer(help="Inspect and verify configured LLM model routing.")
+threads_app = typer.Typer(help="Inspect tracked story threads and timelines.")
+eval_app = typer.Typer(help="Run offline evals, judge calibration, and auto-heal demos.")
+subs_app = typer.Typer(help="Manage newsletter subscribers in Supabase Postgres.")
+promises_app = typer.Typer(help="Inspect the Promise Ledger.")
+app.add_typer(models_app, name="models")
+app.add_typer(threads_app, name="threads")
+app.add_typer(eval_app, name="eval")
+app.add_typer(subs_app, name="subscribers")
+app.add_typer(promises_app, name="promises")
+
+console = Console()
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+# Prevent httpx from logging full URLs that may contain query-param API keys.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+
+@app.command("init-db")
+def init_db() -> None:
+    """Run pending SQL migrations against DATABASE_URL."""
+    applied = run_migrations()
+    if applied:
+        console.print(f"[green]Applied migrations:[/green] {', '.join(applied)}")
+    else:
+        console.print("[yellow]Database is already up to date.[/yellow]")
+
+
+@app.command("ingest")
+def ingest(dry_run: bool = typer.Option(False, "--dry-run", help="Fetch without writing to DB.")) -> None:
+    """Ingest articles from configured RSS feeds, arXiv, Hacker News, HF, and GitHub."""
+    settings = get_settings()
+    sources_cfg = load_sources_config(settings.config_dir)
+    thresholds = load_thresholds_config(settings.config_dir)
+    health_cfg = thresholds.get("source_health", {})
+    degraded_after = int(health_cfg.get("degraded_after_failures", 3))
+    disabled_after = int(health_cfg.get("disabled_after_failures", 7))
+
+    collected: dict[str, RawArticle] = {}
+
+    for feed in sources_cfg.get("feeds", []):
+        if not feed.get("enabled", True):
+            continue
+        name = str(feed["name"])
+        url = str(feed["url"])
+        try:
+            items = fetch_rss_feed(
+                name,
+                url,
+                user_agent=settings.bot_user_agent,
+                lookback_hours=settings.lookback_hours,
+            )
+            for item in items:
+                collected.setdefault(item.url_hash, item)
+            console.print(f"[green]OK[/green] {name}: {len(items)} items")
+            if not dry_run and settings.database_url:
+                upsert_source_health(
+                    name, url, True, degraded_after=degraded_after, disabled_after=disabled_after
+                )
+        except Exception as exc:
+            console.print(f"[red]FAIL[/red] {name}: {exc}")
+            if not dry_run and settings.database_url:
+                upsert_source_health(
+                    name,
+                    url,
+                    False,
+                    error=str(exc)[:500],
+                    degraded_after=degraded_after,
+                    disabled_after=disabled_after,
+                )
+
+    arxiv_cfg = sources_cfg.get("arxiv", {})
+    if arxiv_cfg.get("enabled", False):
+        try:
+            items = fetch_arxiv_categories(
+                arxiv_cfg.get("categories", []),
+                max_results_per_category=int(arxiv_cfg.get("max_results_per_category", 15)),
+                lookback_hours=settings.lookback_hours,
+                user_agent=settings.bot_user_agent,
+            )
+            for item in items:
+                collected.setdefault(item.url_hash, item)
+            console.print(f"[green]OK[/green] arXiv: {len(items)} items")
+        except Exception as exc:
+            console.print(f"[red]FAIL[/red] arXiv: {exc}")
+
+    hn_cfg = sources_cfg.get("hackernews", {})
+    if hn_cfg.get("enabled", False):
+        try:
+            items = fetch_hackernews(
+                api_url=str(hn_cfg.get("api_url")),
+                queries=list(hn_cfg.get("queries", [])),
+                min_points=int(hn_cfg.get("min_points", 100)),
+                lookback_hours=settings.lookback_hours,
+                max_results=int(hn_cfg.get("max_results", 30)),
+                user_agent=settings.bot_user_agent,
+            )
+            for item in items:
+                collected.setdefault(item.url_hash, item)
+            console.print(f"[green]OK[/green] Hacker News: {len(items)} items")
+        except Exception as exc:
+            console.print(f"[red]FAIL[/red] Hacker News: {exc}")
+
+    hf_cfg = sources_cfg.get("huggingface_trending", {})
+    if hf_cfg.get("enabled", False):
+        try:
+            items = fetch_trending_models(
+                limit=int(hf_cfg.get("limit", 15)),
+                user_agent=settings.bot_user_agent,
+            )
+            for item in items:
+                collected.setdefault(item.url_hash, item)
+            console.print(f"[green]OK[/green] Hugging Face Trending: {len(items)} items")
+        except Exception as exc:
+            console.print(f"[red]FAIL[/red] Hugging Face Trending: {exc}")
+
+    gh_cfg = sources_cfg.get("github_trending", {})
+    if gh_cfg.get("enabled", False):
+        try:
+            items = fetch_trending_ai_repos(
+                list(gh_cfg.get("topics", [])),
+                min_stars=int(gh_cfg.get("min_stars", 100)),
+                limit=int(gh_cfg.get("limit", 15)),
+                user_agent=settings.bot_user_agent,
+                token=settings.github_token,
+            )
+            for item in items:
+                collected.setdefault(item.url_hash, item)
+            console.print(f"[green]OK[/green] GitHub Trending: {len(items)} items")
+        except Exception as exc:
+            console.print(f"[red]FAIL[/red] GitHub Trending: {exc}")
+
+    all_items = list(collected.values())
+    console.print(f"\nTotal unique articles collected: [bold]{len(all_items)}[/bold]")
+    if not dry_run and settings.database_url:
+        count = upsert_articles(all_items)
+        console.print(f"[green]Upserted {count} articles into Postgres.[/green]")
+    elif dry_run:
+        console.print("[yellow]Dry run: skipped database upsert.[/yellow]")
+
+
+@app.command("enrich")
+def enrich(limit: int = typer.Option(30, "--limit", help="Max recent articles to enrich.")) -> None:
+    """Discover and verify primary sources and artifacts for recent articles."""
+    settings = get_settings()
+    signal_cfg = load_signal_config(settings.config_dir)
+    primary_domains = list(signal_cfg.get("primary_domains", []))
+    rows = fetch_recent_articles(limit=limit)
+    enriched_count = 0
+
+    for row in rows:
+        artifacts = enrich_article_artifacts(
+            row["url"],
+            [],
+            primary_domains,
+            user_agent=settings.bot_user_agent,
+            github_token=settings.github_token,
+        )
+        for art in artifacts:
+            upsert_artifact(
+                article_id=str(row["id"]),
+                thread_id=str(row["thread_id"]) if row.get("thread_id") else None,
+                kind=art.kind,
+                url=art.url,
+                verified=art.verified,
+                github_stars=art.github_stars,
+                hf_downloads=art.hf_downloads,
+                hf_likes=art.hf_likes,
+            )
+            enriched_count += 1
+
+    console.print(f"[green]Enriched {enriched_count} artifacts across {len(rows)} articles.[/green]")
+
+
+@models_app.command("check")
+def models_check() -> None:
+    """Show configured role routing and verify model IDs against live provider APIs."""
+    settings = get_settings()
+    router = ModelRouter.from_yaml(settings.config_dir)
+
+    table = Table(title=f"{settings.product_name} — Model Routing Check")
+    table.add_column("Role", style="cyan")
+    table.add_column("Provider")
+    table.add_column("Model")
+    table.add_column("Fallback")
+    table.add_column("Status")
+
+    live_google_models: set[str] | None = None
+    if settings.google_api_key:
+        try:
+            resp = httpx.get(
+                "https://generativelanguage.googleapis.com/v1beta/models",
+                params={"key": settings.google_api_key},
+                timeout=15.0,
+            )
+            resp.raise_for_status()
+            live_google_models = {
+                str(m["name"]).removeprefix("models/") for m in resp.json().get("models", [])
+            }
+        except Exception as exc:
+            console.print(f"[yellow]Warning: could not query Google AI Studio models: {exc}[/yellow]")
+
+    for role_name, cfg in router.roles.items():
+        if not cfg.enabled or not cfg.model:
+            status = "[dim]disabled[/dim]"
+        elif cfg.provider == "google":
+            if live_google_models is None:
+                status = "[yellow]key unset[/yellow]"
+            elif cfg.model in live_google_models:
+                status = "[green]available[/green]"
+            else:
+                status = "[red]not found on key[/red]"
+        elif cfg.provider == "groq":
+            status = "[green]key set[/green]" if settings.groq_api_key else "[yellow]optional (key unset)[/yellow]"
+        else:
+            status = "[yellow]unverified[/yellow]"
+
+        table.add_row(role_name, cfg.provider, cfg.model or "-", cfg.fallback_role or "-", status)
+
+    console.print(table)
+
+
+@app.command("build")
+def build(
+    dry_run: bool = typer.Option(True, "--dry-run/--no-dry-run", help="Render preview to out/preview.html."),
+    persona: str = typer.Option("engineer", "--persona", help="Reader role lens for the preview."),
+) -> None:
+    """Build a newsletter issue and render `out/preview.html` + `out/preview.txt`."""
+    settings = get_settings()
+    personas_cfg = load_personas_config(settings.config_dir).get("personas", {})
+    persona_label = str(personas_cfg.get(persona, {}).get("label", persona.title()))
+    issue_date = datetime.now(UTC).strftime("%Y-%m-%d")
+
+    sample_issue = {
+        "issue_date": issue_date,
+        "subject": "Open weights release, sparse attention paper & policy update",
+        "intro": (
+            f"Today's {settings.product_name} cuts through the noise with one verified "
+            "open-weights release, one reproducible arXiv paper, and one policy update."
+        ),
+        "tldr": [
+            "An open-weights model shipped with Apache-2.0 repo, eval scripts, and HF weights.",
+            "A new sparse attention paper cuts 64k-token memory overhead with published benchmarks.",
+            "Regulatory guidance clarified reporting timelines for frontier deployments.",
+        ],
+        "read_one_title": "Open-Weights Release with Reproducible Evals",
+        "read_one_reason": "It ships verifiable weights, eval scripts, and an Apache-2.0 repository you can run today.",
+        "items": [
+            {
+                "article_id": "preview-1",
+                "thread_id": "thread-demo-1",
+                "title": "Open-Weights Release with Reproducible Evals",
+                "url": "https://github.com/vllm-project/vllm",
+                "category": "Open Source",
+                "signal_score": 88,
+                "signal_label": "Shipped & verifiable",
+                "blurb": (
+                    "The release includes downloadable weights, Docker images, and evaluation scripts "
+                    "under Apache-2.0. Independent checks match the published latency range on single-GPU setups."
+                ),
+                "lenses": {
+                    "engineer": "Drop-in OpenAI-compatible serving lowers self-hosting integration risk.",
+                    "researcher": "Published training config and ablations enable direct replication.",
+                    "product": "Permissive licensing reduces vendor lock-in for commercial launches.",
+                    "leader": "Lowers inference cost variance and simplifies security review.",
+                    "student": "Clean codebase to trace modern inference serving end to end.",
+                },
+                "receipt_urls": ["https://github.com/vllm-project/vllm"],
+                "try_it": "Try it in 5 minutes: clone the repo and run the quickstart server.",
+            },
+            {
+                "article_id": "preview-2",
+                "thread_id": "thread-demo-2",
+                "title": "Sparse Attention Cuts Long-Context Memory Overhead",
+                "url": "https://arxiv.org/abs/2501.00001",
+                "category": "Research",
+                "signal_score": 76,
+                "signal_label": "Research result",
+                "blurb": (
+                    "Researchers published a sparse attention kernel benchmarked on 64k-token contexts, "
+                    "reporting lower peak VRAM usage while keeping perplexity within 0.2 of dense attention."
+                ),
+                "lenses": {
+                    "engineer": "Track kernel packaging before moving off dense FlashAttention.",
+                    "researcher": "Strong baseline for long-context efficiency ablations.",
+                    "product": "Could lower long-document processing costs once broadly supported.",
+                    "leader": "Signals continued hardware efficiency gains beyond raw model size.",
+                    "student": "Clear visual breakdown of why KV cache dominates inference cost.",
+                },
+                "receipt_urls": ["https://arxiv.org/abs/2501.00001"],
+                "try_it": None,
+            },
+        ],
+    }
+
+    variant = build_persona_variant(sample_issue, persona, persona_label=persona_label)
+    html, text = render_daily_issue(variant, inline_css=True)
+    settings.out_dir.mkdir(parents=True, exist_ok=True)
+    html_path = settings.out_dir / "preview.html"
+    txt_path = settings.out_dir / "preview.txt"
+    html_path.write_text(html, encoding="utf-8")
+    txt_path.write_text(text, encoding="utf-8")
+
+    console.print(f"[green]Rendered preview:[/green] {html_path}")
+    console.print(f"[green]Plain-text alt:[/green] {txt_path}")
+    if not dry_run:
+        console.print("[yellow]Full DB/eval-gated pipeline runs in Phase 3/4.[/yellow]")
+
+
+@app.command("ask")
+def ask(question: str, k: int = typer.Option(5, "--k", help="Number of archive excerpts to retrieve.")) -> None:
+    """Ask a cited question over the indexed newsletter archive."""
+    res = ask_archive(question, k=k)
+    console.print(f"\n[bold]Answer:[/bold] {res.answer}\n")
+    if res.sources:
+        console.print("[bold]Sources:[/bold]")
+        for src in res.sources:
+            console.print(f"- {src['source']}: {src['url']}")
+
+
+@threads_app.command("list")
+def threads_list(limit: int = typer.Option(20, "--limit")) -> None:
+    """List recent story threads from Postgres."""
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, title, source_count, signal_score, signal_label, status, last_update_at
+            FROM threads
+            ORDER BY last_update_at DESC
+            LIMIT %s
+            """,
+            (limit,),
+        )
+        rows = cur.fetchall()
+
+    if not rows:
+        console.print("[yellow]No story threads recorded yet.[/yellow]")
+        return
+
+    table = Table(title="Story Threads")
+    table.add_column("ID")
+    table.add_column("Title")
+    table.add_column("Sources")
+    table.add_column("Signal")
+    table.add_column("Status")
+    for row in rows:
+        table.add_row(
+            str(row["id"])[:8],
+            str(row["title"]),
+            str(row["source_count"]),
+            f"{row['signal_score']} ({row['signal_label']})",
+            str(row["status"]),
+        )
+    console.print(table)
+
+
+@threads_app.command("show")
+def threads_show(thread_id: str) -> None:
+    """Show timeline events for a specific story thread."""
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT id, title, summary, signal_score, signal_label FROM threads WHERE id = %s", (thread_id,))
+        thread = cur.fetchone()
+        if not thread:
+            console.print(f"[red]Thread not found:[/red] {thread_id}")
+            raise typer.Exit(code=1)
+        cur.execute(
+            """
+            SELECT event_date, what_changed, is_novel
+            FROM thread_events
+            WHERE thread_id = %s
+            ORDER BY event_date ASC
+            """,
+            (thread_id,),
+        )
+        events = cur.fetchall()
+
+    console.print(f"[bold]{thread['title']}[/bold] — Signal {thread['signal_score']}/100 ({thread['signal_label']})")
+    for ev in events:
+        tag = "NOVEL" if ev["is_novel"] else "repeat"
+        console.print(f"- [{ev['event_date']}] ({tag}) {ev['what_changed']}")
+
+
+@eval_app.command("calibrate")
+def eval_calibrate(
+    dataset: str = typer.Option("evals/datasets/human_labels.jsonl", "--dataset"),
+) -> None:
+    """Measure judge agreement against human-scored labels."""
+    from pathlib import Path
+
+    from newsletter.evals.calibration import compute_calibration, load_human_labels
+
+    rows = load_human_labels(Path(dataset))
+    if not rows:
+        console.print(f"[red]No labels found at {dataset}[/red]")
+        raise typer.Exit(code=1)
+
+    human = [float(r["human_faithfulness"]) for r in rows]
+    judge = [float(r["judge_faithfulness"]) for r in rows]
+    rep = compute_calibration(human, judge)
+    status = "[green]TRUSTED[/green]" if rep.trusted else "[red]UNTRUSTED (< 80% within-1)[/red]"
+    console.print(
+        f"Calibration ({rep.count} items): exact={rep.exact_match:.2%}, "
+        f"within_1={rep.within_1:.2%}, spearman={rep.spearman:.3f} -> {status}"
+    )
+
+
+@eval_app.command("run")
+def eval_run(
+    dataset: str = typer.Option("evals/datasets/golden.jsonl", "--dataset"),
+    report_out: str = typer.Option("evals/reports/latest.md", "--report-out"),
+) -> None:
+    """Run offline LLM-as-a-judge evaluation over a golden JSONL dataset."""
+    from pathlib import Path
+
+    from newsletter.evals.report import format_eval_report_md
+    from newsletter.evals.runner import run_offline_eval
+
+    metrics = run_offline_eval(Path(dataset))
+    md = format_eval_report_md(metrics, title=f"Offline Eval — {dataset}")
+    out_path = Path(report_out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(md, encoding="utf-8")
+    console.print(md)
+    console.print(f"[green]Saved report:[/green] {out_path}")
+
+
+@eval_app.command("demo-heal")
+def eval_demo_heal() -> None:
+    """Offline dry-run demo showing an item failing Gate 1/2, getting revised, and passing."""
+    from newsletter.evals.heal import heal_issue
+    from newsletter.evals.scorecard import build_scorecard_data, render_scorecard_html
+    from newsletter.llm.prompts import get_active_versions
+    from newsletter.llm.schemas import JudgeItemScore
+
+    cats = ["Open Source", "Research", "Models & Tools", "Industry & Funding", "Policy & Safety"]
+    items = [
+        {
+            "article_id": str(i),
+            "title": f"Verified Story {i}",
+            "url": "https://github.com/vllm-project/vllm",
+            "category": cats[i],
+            "signal_score": 84,
+            "signal_label": "Shipped & verifiable",
+            "blurb": (
+                "The team shipped open weights and evaluation scripts under Apache-2.0 with public documentation. "
+                "Independent checks confirmed consistent outputs across standard benchmark suites and reproducible "
+                "deployment instructions ready for immediate engineering evaluation."
+            ),
+            "source_text": "Open weights and evaluation scripts shipped under Apache-2.0.",
+            "receipt_urls": ["https://github.com/vllm-project/vllm"],
+            "artifacts": [{"kind": "repo", "verified": True, "url": "https://github.com/vllm-project/vllm"}],
+            "lenses": {"engineer": "Straightforward self-hosting via Apache-2.0 repo."},
+        }
+        for i in range(5)
+    ]
+    # Inject a deliberate flaw into item 0 (hype word + ungrounded number)
+    items[0]["blurb"] += " This revolutionary update is 99% faster."
+    seen = {"revised": False}
+
+    def demo_judge(batch: list[dict]) -> list[JudgeItemScore]:
+        scores: list[JudgeItemScore] = []
+        for it in batch:
+            bad = it["article_id"] == "0" and not seen["revised"]
+            scores.append(
+                JudgeItemScore(
+                    article_id=it["article_id"],
+                    faithfulness_reasoning="Ungrounded 99% claim." if bad else "Fully grounded in source.",
+                    faithfulness=2 if bad else 5,
+                    signal_honesty_reasoning="Hype language overstated." if bad else "Matches verified repo.",
+                    signal_honesty=3 if bad else 5,
+                    relevance=4,
+                    clarity=4,
+                    insight=4,
+                    context_use=4,
+                    lens_quality=4,
+                    failure_tags=["hallucination", "overstated_signal"] if bad else [],  # type: ignore[arg-type]
+                )
+            )
+        return scores
+
+    def demo_revise(it: dict, _reason: str) -> dict:
+        seen["revised"] = True
+        fixed = dict(it)
+        fixed["blurb"] = it["blurb"].replace(" This revolutionary update is 99% faster.", "")
+        return fixed
+
+    outcome = heal_issue(
+        {"subject": "Verified AI news digest", "intro": "Calm summary.", "items": items},
+        judge_fn=demo_judge,
+        revise_fn=demo_revise,
+        min_items=5,
+        max_iterations=2,
+    )
+    settings = get_settings()
+    router = ModelRouter.from_yaml(settings.config_dir)
+    card = build_scorecard_data(
+        issue_date=datetime.now(UTC).strftime("%Y-%m-%d"),
+        product_name=settings.product_name,
+        stories_considered=14,
+        outcome=outcome,
+        models=router.active_model_map(),
+        prompt_versions=get_active_versions(settings.prompts_dir),
+    )
+    settings.out_dir.mkdir(parents=True, exist_ok=True)
+    sc_path = settings.out_dir / "scorecard-demo.html"
+    sc_path.write_text(render_scorecard_html(card), encoding="utf-8")
+
+    console.print(f"Heal status: [bold green]{outcome.status}[/bold green] | iterations={outcome.iterations_used} | overall={outcome.overall_score}/5")
+    for act in outcome.actions:
+        console.print(f"  - iter {act.iteration} [{act.action}] item={act.article_id}: {act.reason}")
+    console.print(f"[green]Demo scorecard written:[/green] {sc_path}")
+
+
+@subs_app.command("add")
+def subscribers_add(
+    email: str,
+    persona: str = typer.Option("engineer", "--persona"),
+    stack: str = typer.Option("", "--stack", help="Comma-separated stack tags."),
+) -> None:
+    """Add or reactivate a subscriber directly in Postgres."""
+    tags = [t.strip() for t in stack.split(",") if t.strip()]
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO subscribers (email, status, persona, stack_tags, confirmed_at)
+            VALUES (%s, 'active', %s, %s, NOW())
+            ON CONFLICT (email) DO UPDATE SET
+                status = 'active',
+                persona = EXCLUDED.persona,
+                stack_tags = EXCLUDED.stack_tags
+            """,
+            (email, persona, tags),
+        )
+        conn.commit()
+    console.print(f"[green]Subscriber active:[/green] {email} (persona={persona}, stack={tags})")
+
+
+@subs_app.command("list")
+def subscribers_list() -> None:
+    """List subscribers from Postgres."""
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT email, status, persona, stack_tags FROM subscribers ORDER BY created_at DESC")
+        rows = cur.fetchall()
+    if not rows:
+        console.print("[yellow]No subscribers yet.[/yellow]")
+        return
+    table = Table(title="Subscribers")
+    table.add_column("Email")
+    table.add_column("Status")
+    table.add_column("Persona")
+    table.add_column("Stack Tags")
+    for r in rows:
+        table.add_row(str(r["email"]), str(r["status"]), str(r["persona"]), ", ".join(r["stack_tags"] or []))
+    console.print(table)
+
+
+@subs_app.command("remove")
+def subscribers_remove(email: str) -> None:
+    """Unsubscribe an email address."""
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("UPDATE subscribers SET status = 'unsubscribed' WHERE email = %s", (email,))
+        conn.commit()
+    console.print(f"[yellow]Unsubscribed:[/yellow] {email}")
+
+
+@app.command("weekly")
+def weekly_cmd(dry_run: bool = typer.Option(True, "--dry-run/--no-dry-run")) -> None:
+    """Render the Sunday weekly edition (Hindsight, Promise Ledger, Top Threads)."""
+    from newsletter.memory.hindsight import compare_loudest_vs_adopted
+    from newsletter.weekly import render_weekly_edition
+
+    settings = get_settings()
+    html, text = render_weekly_edition(
+        loudest_vs_adopted=compare_loudest_vs_adopted(
+            [
+                {"title": "Sample Hyped Launch", "launch_score": 88, "hindsight_score": 18},
+                {"title": "Sample Quiet Repo", "launch_score": 32, "hindsight_score": 86},
+            ]
+        ),
+        promise_summary={"kept": [], "overdue": [], "open": [], "broken": []},
+        top_threads=[],
+    )
+    settings.out_dir.mkdir(parents=True, exist_ok=True)
+    html_path = settings.out_dir / "weekly-preview.html"
+    txt_path = settings.out_dir / "weekly-preview.txt"
+    html_path.write_text(html, encoding="utf-8")
+    txt_path.write_text(text, encoding="utf-8")
+    console.print(f"[green]Weekly edition rendered:[/green] {html_path}")
+    if not dry_run:
+        console.print("[yellow]Set SEND_ENABLED=true and wire live DB queries in Actions.[/yellow]")
+
+
+@promises_app.command("list")
+def promises_list(status: str = typer.Option("", "--status", help="Filter: open|kept|overdue|broken")) -> None:
+    """List promises from the Promise Ledger."""
+    with get_connection() as conn, conn.cursor() as cur:
+        if status:
+            cur.execute("SELECT entity, promise, due_estimate, status FROM promises WHERE status = %s ORDER BY made_at DESC", (status,))
+        else:
+            cur.execute("SELECT entity, promise, due_estimate, status FROM promises ORDER BY made_at DESC")
+        rows = cur.fetchall()
+    if not rows:
+        console.print("[yellow]No promises recorded yet.[/yellow]")
+        return
+    table = Table(title="Promise Ledger")
+    table.add_column("Entity")
+    table.add_column("Promise")
+    table.add_column("Due")
+    table.add_column("Status")
+    for r in rows:
+        table.add_row(str(r["entity"]), str(r["promise"]), str(r["due_estimate"] or "-"), str(r["status"]))
+    console.print(table)
+
+
+@app.command("improve")
+def improve_cmd(dry_run: bool = typer.Option(True, "--dry-run/--no-dry-run")) -> None:
+    """Run the weekly self-improvement analyzer and guardrail check."""
+    from newsletter.agents.improver.analyze import analyze_history
+
+    diag = analyze_history(
+        eval_items=[],
+        source_health=[],
+        hindsight_pairs=[],
+        reader_feedback=[],
+    )
+    console.print(f"[green]Improver analysis complete (dry_run={dry_run}):[/green] {diag}")

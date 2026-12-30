@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Subscribe — SourceProof AI</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 520px; margin: 40px auto; padding: 0 20px; color: #0f172a; line-height: 1.5; }
+    label { display: block; font-weight: 600; margin-top: 14px; font-size: 14px; }
+    input, select { width: 100%; padding: 9px 10px; margin-top: 4px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; box-sizing: border-box; }
+    button { margin-top: 18px; padding: 10px 16px; background: #0f172a; color: #fff; border: 0; border-radius: 6px; font-weight: 600; cursor: pointer; }
+    .hp { display: none; }
+    #msg { margin-top: 14px; font-size: 14px; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+</head>
+<body>
+  <h1>Subscribe to SourceProof AI</h1>
+  <p>AI news, with receipts. 5-minute daily brief + weekly hindsight &amp; promise ledger.</p>
+  <form id="sub-form">
+    <input class="hp" type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
+    <label for="email">Email</label>
+    <input type="email" id="email" required placeholder="you@example.com" />
+    <label for="persona">Your Role Lens</label>
+    <select id="persona">
+      <option value="engineer">Engineer</option>
+      <option value="researcher">Researcher</option>
+      <option value="product">Product / Business</option>
+      <option value="leader">Leader</option>
+      <option value="student">Student</option>
+    </select>
+    <label for="stack">Stack Tags (comma-separated, optional)</label>
+    <input type="text" id="stack" placeholder="python, vllm, pytorch, langchain" />
+    <button type="submit">Subscribe</button>
+  </form>
+  <p id="msg"></p>
+  <script>
+    document.getElementById("sub-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (document.getElementById("website").value) return; // honeypot
+      const msg = document.getElementById("msg");
+      const cfg = window.SOURCEPROOF_CONFIG;
+      if (!cfg || !cfg.supabaseAnonKey || cfg.supabaseAnonKey === "YOUR_SUPABASE_ANON_KEY") {
+        msg.textContent = "Configure site/config.js with your Supabase anon key first.";
+        return;
+      }
+      const client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+      const tags = document.getElementById("stack").value.split(",").map(s => s.trim()).filter(Boolean);
+      const { data, error } = await client.rpc("subscribe", {
+        p_email: document.getElementById("email").value,
+        p_persona: document.getElementById("persona").value,
+        p_stack_tags: tags,
+        p_editions: ["daily", "weekly"],
+      });
+      msg.textContent = error ? error.message : (data?.message || data?.error || "Done.");
+    });
+  </script>
+</body>
+</html>

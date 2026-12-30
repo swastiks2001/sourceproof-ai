@@ -1,0 +1,97 @@
+# Ingestion sources for AI news, research, and open-source releases.
+# One failing feed never crashes the run; failures update source_health.
+
+feeds:
+  - name: "Hugging Face Blog"
+    url: "https://huggingface.co/blog/feed.xml"
+    type: rss
+    primary_outlet: true
+    enabled: true
+
+  - name: "Google AI / DeepMind Blog"
+    url: "https://deepmind.google/blog/rss.xml"
+    type: rss
+    primary_outlet: true
+    enabled: true
+
+  - name: "OpenAI News"
+    url: "https://openai.com/news/rss.xml"
+    type: rss
+    primary_outlet: true
+    enabled: true
+
+  - name: "Anthropic News"
+    url: "https://www.anthropic.com/news"
+    type: rss
+    primary_outlet: true
+    enabled: false  # Anthropic has no official RSS feed; covered via HN query + secondary outlets.
+
+  - name: "Meta AI Blog"
+    url: "https://ai.meta.com/blog/rss/"
+    type: rss
+    primary_outlet: true
+    enabled: true
+
+  - name: "Microsoft Research Blog"
+    url: "https://www.microsoft.com/en-us/research/feed/"
+    type: rss
+    primary_outlet: true
+    enabled: true
+
+  - name: "MIT Technology Review AI"
+    url: "https://www.technologyreview.com/topic/artificial-intelligence/feed"
+    type: rss
+    primary_outlet: false
+    enabled: true
+
+  - name: "TechCrunch AI"
+    url: "https://techcrunch.com/category/artificial-intelligence/feed/"
+    type: rss
+    primary_outlet: false
+    enabled: true
+
+  - name: "The Verge AI"
+    url: "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"
+    type: rss
+    primary_outlet: false
+    enabled: true
+
+  - name: "VentureBeat AI"
+    url: "https://venturebeat.com/category/ai/feed/"
+    type: rss
+    primary_outlet: false
+    enabled: true
+
+arxiv:
+  enabled: true
+  categories:
+    - "cs.AI"
+    - "cs.CL"
+    - "cs.LG"
+  max_results_per_category: 15
+
+hackernews:
+  enabled: true
+  api_url: "https://hn.algolia.com/api/v1/search_by_date"
+  queries:
+    - "AI"
+    - "LLM"
+    - "OpenAI"
+    - "Anthropic"
+    - "Gemini"
+    - "Hugging Face"
+  min_points: 100
+  max_results: 30
+
+huggingface_trending:
+  enabled: true
+  limit: 15
+
+github_trending:
+  enabled: true
+  topics:
+    - "llm"
+    - "ai-agents"
+    - "machine-learning"
+  min_stars: 100
+  limit: 15

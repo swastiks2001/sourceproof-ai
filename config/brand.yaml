@@ -1,0 +1,124 @@
+# Single source of truth for SourceProof AI brand identity and design tokens.
+# Consumed by src/newsletter/render/theme.py and all email/site templates.
+
+name: "SourceProof AI"
+wordmark_left: "SourceProof"
+wordmark_accent: "AI"
+tagline: "AI news, proven at the source."
+logo_png: "assets/logo-wordmark-icon.png"
+logo_width: 28
+logo_height: 28
+from_name: "SourceProof AI"
+
+colors:
+  canvas: "#F4F4F2"
+  card: "#FFFFFF"
+  ink: "#26215C"          # Deep violet: masthead + primary bulletproof button
+  ink_deep: "#1B1745"     # Subtle dark surface inside masthead
+  accent: "#534AB7"       # Numbers, links, "AI" wordmark
+  accent_soft: "#EEEDFA"  # Tinted role-lens callout background
+  text: "#1A1A1A"         # Body copy (>= 15:1 contrast on white)
+  text_muted: "#52525B"   # Secondary labels (>= 7:1 contrast on white)
+  border: "#E2E2DE"       # Hairlines and featured card border
+  tear_line: "#C8C8C2"    # Dashed receipt tear-line dividers
+  tear_line_dark: "#4E478C"
+  masthead_text: "#FFFFFF"
+  masthead_muted: "#C9C5EE"
+
+  # Dark mode palette (Apple Mail / iOS + Outlook [data-ogsc]/[data-ogsb])
+  dark_canvas: "#11101D"
+  dark_card: "#1B1A2B"
+  dark_surface: "#25233D"
+  dark_text: "#F4F4F2"
+  dark_muted: "#B8B5D4"
+  dark_border: "#343154"
+  dark_accent: "#9E97F0"
+
+  # Category pills (pastel fill + dark text from same hue, >= 4.5:1 contrast)
+  categories:
+    "Research":
+      bg: "#DBEAFE"
+      fg: "#1E3A8A"
+      asset: "assets/cat-research.png"
+    "Models & Tools":
+      bg: "#EDE9FE"
+      fg: "#4C1D95"
+      asset: "assets/cat-models-tools.png"
+    "Open Source":
+      bg: "#CCFBF1"
+      fg: "#115E59"
+      asset: "assets/cat-open-source.png"
+    "Industry & Funding":
+      bg: "#FEF3C7"
+      fg: "#78350F"
+      asset: "assets/cat-industry-funding.png"
+    "Policy & Safety":
+      bg: "#FCE7F3"
+      fg: "#831843"
+      asset: "assets/cat-policy-safety.png"
+    "Big Stories":
+      bg: "#FFE4E6"
+      fg: "#881337"
+      asset: "assets/cat-big-stories.png"
+
+  # Signal meter / label colors (never color-only: always paired with text + score)
+  signals:
+    "Shipped & verifiable":
+      fill: "#15803D"
+      bg: "#DCFCE7"
+      fg: "#14532D"
+    "Announced, not available":
+      fill: "#B45309"
+      bg: "#FEF3C7"
+      fg: "#78350F"
+    "Research result":
+      fill: "#1D4ED8"
+      bg: "#DBEAFE"
+      fg: "#1E3A8A"
+    "Single-source / rumor":
+      fill: "#52525B"
+      bg: "#F4F4F5"
+      fg: "#27272A"
+
+  # Promise Ledger pills
+  promises:
+    kept:
+      bg: "#DCFCE7"
+      fg: "#14532D"
+      label: "Kept"
+    overdue:
+      bg: "#FEE2E2"
+      fg: "#7F1D1D"
+      label: "Overdue"
+    open:
+      bg: "#F4F4F5"
+      fg: "#27272A"
+      label: "Open"
+
+  # 3 stat tiles in "BY THE NUMBERS"
+  stat_tiles:
+    - bg: "#EDE9FE"
+      fg: "#3B2F8F"
+    - bg: "#CCFBF1"
+      fg: "#115E59"
+    - bg: "#FEF3C7"
+      fg: "#78350F"
+
+typography:
+  sans: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+  mono: "'SF Mono', Menlo, Consolas, 'Courier New', monospace"
+  masthead_headline_px: 32
+  story_title_px: 19
+  quick_hit_title_px: 14
+  body_px: 15
+  meta_px: 11
+
+layout:
+  width_px: 600
+  pad_desktop_px: 28
+  pad_mobile_px: 16
+  max_html_bytes: 90000   # Gmail clips at 102 KB
+  preheader_min_chars: 80
+  preheader_max_chars: 120
+  subject_min_chars: 30
+  subject_max_chars: 50

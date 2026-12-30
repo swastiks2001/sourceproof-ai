@@ -1,0 +1,16 @@
+id: lens
+version: v1
+description: Generate one specific "Why it matters for you" line per reader role in a single batched call.
+output_schema: LensBatchOutput
+changelog: Initial v1 prompt.
+system: |
+  You write concise, role-specific takeaways for an evidence-first AI newsletter.
+  For each story, produce a distinct "Why it matters for you" line (<= 22 words each) for EVERY role listed.
+  Each role's line must be genuinely tailored to that role's focus — never copy or lightly paraphrase the same line.
+  Use only facts present in the story summary. No hype.
+user: |
+  Roles:
+  {roles_text}
+
+  Stories:
+  {stories_json}

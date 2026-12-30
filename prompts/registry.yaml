@@ -1,0 +1,13 @@
+# Active prompt versions. Every newsletter & eval row records these versions.
+active:
+  rank: rank.v1.yaml
+  extract_claims: extract_claims.v1.yaml
+  extract_promises: extract_promises.v1.yaml
+  signal: signal.v1.yaml
+  novelty: novelty.v1.yaml
+  write: write.v1.yaml
+  lens: lens.v1.yaml
+  editor: editor.v1.yaml
+  judge: judge.v1.yaml
+  revise: revise.v1.yaml
+  improver: improver.v1.yaml

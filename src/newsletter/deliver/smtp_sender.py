@@ -1,0 +1,97 @@
+"""SMTP EmailSender implementation (supports Gmail App Password and Brevo free tier)."""
+
+from __future__ import annotations
+
+import smtplib
+import time
+from email.message import EmailMessage
+
+from newsletter.config import Settings, get_settings
+from newsletter.deliver.base import EmailPayload, EmailSender
+
+
+def build_mime_message(payload: EmailPayload) -> EmailMessage:
+    """Construct a multipart/alternative email with List-Unsubscribe header."""
+    msg = EmailMessage()
+    msg["Subject"] = payload.subject
+    msg["From"] = payload.from_email
+    msg["To"] = payload.to_email
+    if payload.unsubscribe_url:
+        msg["List-Unsubscribe"] = f"<{payload.unsubscribe_url}>"
+        msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
+    msg.set_content(payload.text_body)
+    msg.add_alternative(payload.html_body, subtype="html")
+    return msg
+
+
+class SMTPSender(EmailSender):
+    """Sends individual emails over STARTTLS SMTP with optional throttling."""
+
+    def __init__(self, settings: Settings | None = None, *, throttle_seconds: float = 0.5) -> None:
+        self.settings = settings or get_settings()
+        self.throttle_seconds = throttle_seconds
+
+    def send(self, payload: EmailPayload) -> None:
+        if not self.settings.smtp_user or not self.settings.smtp_password:
+            raise RuntimeError("SMTP_USER and SMTP_PASSWORD must be configured to send email.")
+        msg = build_mime_message(payload)
+        with smtplib.SMTP(self.settings.smtp_host, self.settings.smtp_port, timeout=20) as server:
+            server.ehlo()
+            server.starttls()
+            server.login(self.settings.smtp_user, self.settings.smtp_password)
+            server.send_message(msg)
+        if self.throttle_seconds > 0:
+            time.sleep(self.throttle_seconds)
+
+
+def send_to_subscribers(
+    *,
+    sender: EmailSender,
+    subscribers: list[dict[str, str]],
+    render_for_persona: dict[str, tuple[str, str, str]],
+    from_email: str,
+    already_sent_ids: set[str] | None = None,
+    daily_limit: int = 100,
+    send_enabled: bool = False,
+    site_base_url: str = "",
+) -> list[dict[str, str]]:
+    """Send persona-matched variants idempotently, returning `send_log` records."""
+    sent_set = already_sent_ids or set()
+    records: list[dict[str, str]] = []
+    sent_count = 0
+
+    for sub in subscribers:
+        sub_id = str(sub["id"])
+        if sub_id in sent_set:
+            records.append({"subscriber_id": sub_id, "status": "skipped", "error": "already_sent"})
+            continue
+        if sent_count >= daily_limit:
+            records.append({"subscriber_id": sub_id, "status": "skipped", "error": "daily_limit"})
+            continue
+
+        persona = str(sub.get("persona") or "default")
+        subject, html_body, text_body = render_for_persona.get(persona) or render_for_persona["default"]
+        token = str(sub.get("token") or "")
+        unsub_url = f"{site_base_url.rstrip('/')}/unsubscribe.html?token={token}" if site_base_url and token else None
+
+        if not send_enabled:
+            records.append({"subscriber_id": sub_id, "status": "skipped", "error": "send_disabled"})
+            continue
+
+        try:
+            sender.send(
+                EmailPayload(
+                    to_email=str(sub["email"]),
+                    subject=subject,
+                    html_body=html_body,
+                    text_body=text_body,
+                    from_email=from_email,
+                    unsubscribe_url=unsub_url,
+                )
+            )
+            records.append({"subscriber_id": sub_id, "status": "sent", "error": ""})
+            sent_count += 1
+        except Exception as exc:
+            records.append({"subscriber_id": sub_id, "status": "failed", "error": str(exc)[:300]})
+
+    return records

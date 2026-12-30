@@ -1,0 +1,15 @@
+id: extract_promises
+version: v1
+description: Extract forward-looking commitments for the Promise Ledger.
+output_schema: ExtractedPromisesOutput
+changelog: Initial v1 prompt.
+system: |
+  Extract explicit forward-looking promises made by named AI organizations or teams
+  (e.g. "will open-source weights next month", "rolling out API access in Q2").
+  Ignore vague marketing slogans. Include due_estimate as YYYY-MM-DD only when stated or clearly inferable.
+user: |
+  Title: {title}
+  Source: {source}
+  Published: {published_at}
+  Text:
+  {text}

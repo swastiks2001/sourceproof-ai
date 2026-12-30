@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>{{ product_name }} Weekly — {{ issue_date }}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f4f5f7; margin: 0; padding: 16px; color: #0f172a; }
+    .container { max-width: 640px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; }
+    .header { background: #0f172a; color: #ffffff; padding: 24px 28px; }
+    .section { padding: 20px 28px; border-bottom: 1px solid #e2e8f0; }
+    h2 { font-size: 16px; margin: 0 0 10px 0; color: #0f172a; }
+    li { margin-bottom: 6px; font-size: 14px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <table role="presentation" class="container" width="640" cellspacing="0" cellpadding="0" border="0" align="center">
+    <tr><td class="header">
+      <h1 style="margin:0;font-size:22px;">{{ product_name }} &middot; Weekly Edition</h1>
+      <p style="margin:4px 0 0 0;color:#94a3b8;font-size:13px;">{{ issue_date }} &middot; Hindsight, Promises &amp; Top Threads</p>
+    </td></tr>
+    <tr><td class="section">
+      <h2>Loudest vs. Actually Adopted</h2>
+      <p style="font-size:13px;color:#475569;margin:0 0 8px 0;">High launch coverage, low 7d/30d adoption:</p>
+      <ul>
+        {% for item in loudest_vs_adopted.loudest_low_adoption %}
+        <li><strong>{{ item.title }}</strong> — Launch {{ item.launch_score }} vs. Hindsight {{ item.hindsight_score }}</li>
+        {% else %}
+        <li>No hindsight data yet.</li>
+        {% endfor %}
+      </ul>
+      <p style="font-size:13px;color:#475569;margin:12px 0 8px 0;">Quiet launch, high adoption:</p>
+      <ul>
+        {% for item in loudest_vs_adopted.quiet_high_adoption %}
+        <li><strong>{{ item.title }}</strong> — Launch {{ item.launch_score }} vs. Hindsight {{ item.hindsight_score }}</li>
+        {% else %}
+        <li>No hindsight data yet.</li>
+        {% endfor %}
+      </ul>
+    </td></tr>
+    <tr><td class="section">
+      <h2>Promise Ledger</h2>
+      <p style="font-size:13px;font-weight:700;color:#166534;">Kept ({{ promise_summary.kept | length }})</p>
+      <ul>{% for p in promise_summary.kept %}<li><strong>{{ p.entity }}:</strong> {{ p.promise }}</li>{% else %}<li>None resolved this week.</li>{% endfor %}</ul>
+      <p style="font-size:13px;font-weight:700;color:#991b1b;">Overdue ({{ promise_summary.overdue | length }})</p>
+      <ul>{% for p in promise_summary.overdue %}<li><strong>{{ p.entity }}:</strong> {{ p.promise }} (due {{ p.due_estimate }})</li>{% else %}<li>None overdue.</li>{% endfor %}</ul>
+      <p style="font-size:13px;font-weight:700;color:#334155;">Still Open ({{ promise_summary.open | length }})</p>
+      <ul>{% for p in promise_summary.open %}<li><strong>{{ p.entity }}:</strong> {{ p.promise }}</li>{% else %}<li>None open.</li>{% endfor %}</ul>
+    </td></tr>
+    <tr><td class="section">
+      <h2>Top Story Threads</h2>
+      <ul>{% for t in top_threads %}<li><strong>{{ t.title }}</strong> — Signal {{ t.signal_score }}/100</li>{% else %}<li>No threads yet.</li>{% endfor %}</ul>
+    </td></tr>
+  </table>
+</body>
+</html>

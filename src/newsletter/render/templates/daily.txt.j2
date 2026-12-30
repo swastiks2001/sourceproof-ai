@@ -1,0 +1,91 @@
+{{ theme.name }} — {{ theme.tagline }}
+NO. {{ issue_number_padded }} | {{ issue_date_display }} | {{ subline }}
+{{ meta_strip }}
+================================================================
+
+{{ masthead_headline }}
+
+{% if glance_items %}
+TODAY AT A GLANCE
+{% for row in glance_items %}
+{{ row.num }}. {{ row.title }} [Signal {{ row.signal_score }}]
+{% endfor %}
+{% endif %}
+
+{% if stat_tiles %}
+BY THE NUMBERS
+{% for tile in stat_tiles %}
+- {{ tile.value }} — {{ tile.label }}
+{% endfor %}
+{% endif %}
+
+{% if featured %}
+----------------------------------------------------------------
+IF YOU READ ONLY ONE THING
+[{{ featured.category }}] {{ featured.title }}
+Signal {{ featured.signal_score }} · {{ featured.signal_label }}
+
+{{ featured.blurb }}
+{% if featured.lens_line %}
+For {{ persona_plural }}: {{ featured.lens_line }}
+{% endif %}
+{% if featured.receipts %}
+RECEIPTS:
+{% for r in featured.receipts %}
+  - {{ r.label }}: {{ r.url }}
+{% endfor %}
+{% endif %}
+{% if featured.try_it_url %}
+Try it in 5 min: {{ featured.try_it_url }}
+{% endif %}
+Read: {{ featured.url }}
+{% endif %}
+
+{% for group in category_groups %}
+----------------------------------------------------------------
+{{ group.category | upper }}
+{% for story in group.stories %}
+
+{{ story.title }}{% if story.update_tag %} ({{ story.update_tag }}){% endif %}
+Signal {{ story.signal_score }} · {{ story.signal_label }}
+{{ story.blurb }}
+{% if story.lens_line %}
+For {{ persona_plural }}: {{ story.lens_line }}
+{% endif %}
+{% if story.receipts %}
+RECEIPTS:
+{% for r in story.receipts %}
+  - {{ r.label }}: {{ r.url }}
+{% endfor %}
+{% endif %}
+Read: {{ story.url }}
+{% endfor %}
+{% endfor %}
+
+{% if quick_hit_rows %}
+----------------------------------------------------------------
+QUICK HITS
+{% for pair in quick_hit_rows %}
+{% for hit in pair %}
+- [{{ hit.category }}] {{ hit.title }} (Signal {{ hit.signal_score }} · {{ hit.source }})
+  {{ hit.url }}
+{% endfor %}
+{% endfor %}
+{% endif %}
+
+{% if promise_items %}
+----------------------------------------------------------------
+PROMISE LEDGER
+{% for p in promise_items %}
+- [{{ p.pill_label }}] {{ p.entity }}: "{{ p.promise }}" ({{ p.date_label }})
+{% endfor %}
+{% endif %}
+
+----------------------------------------------------------------
+How useful was today's issue? (1-5): {{ feedback_base_url }}
+SCORECARD: {{ scorecard_url }}
+PREFERENCES: {{ preferences_url }}
+UNSUBSCRIBE: {{ unsubscribe_url }}
+
+You're reading the {{ persona_label }} edition.
+{{ theme.name }} · {{ theme.tagline }}

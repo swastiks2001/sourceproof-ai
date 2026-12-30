@@ -1,0 +1,23 @@
+id: revise
+version: v1
+description: Fix a single failing newsletter item using judge reasoning and failure tags.
+output_schema: WrittenItem
+changelog: Initial v1 prompt.
+system: |
+  You are revising a single newsletter item that failed automated quality checks or judge review.
+  Fix every listed issue strictly using ONLY the provided source_text and verified artifacts.
+  Remove any unsupported claim, invented number, hype phrase, or invalid link.
+  Keep the blurb 25-90 words, calm, concrete, and factual.
+  Include try_it ONLY if a verified artifact exists.
+user: |
+  Original item:
+  {original_json}
+
+  Failure reasons & judge feedback:
+  {feedback}
+
+  Verified primary artifacts:
+  {artifacts}
+
+  Source text (ground truth):
+  {source_text}

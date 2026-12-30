@@ -1,0 +1,39 @@
+{{ product_name }} — Weekly Edition ({{ issue_date }})
+================================================================
+
+LOUDEST VS. ACTUALLY ADOPTED
+High launch noise, low adoption:
+{% for item in loudest_vs_adopted.loudest_low_adoption %}
+- {{ item.title }} (Launch {{ item.launch_score }} vs. Hindsight {{ item.hindsight_score }})
+{% else %}
+- No hindsight data yet.
+{% endfor %}
+
+Quiet launch, high adoption:
+{% for item in loudest_vs_adopted.quiet_high_adoption %}
+- {{ item.title }} (Launch {{ item.launch_score }} vs. Hindsight {{ item.hindsight_score }})
+{% else %}
+- No hindsight data yet.
+{% endfor %}
+
+PROMISE LEDGER
+Kept ({{ promise_summary.kept | length }}):
+{% for p in promise_summary.kept %}
+- {{ p.entity }}: {{ p.promise }}
+{% else %}
+- None resolved this week.
+{% endfor %}
+
+Overdue ({{ promise_summary.overdue | length }}):
+{% for p in promise_summary.overdue %}
+- {{ p.entity }}: {{ p.promise }} (due {{ p.due_estimate }})
+{% else %}
+- None overdue.
+{% endfor %}
+
+Still Open ({{ promise_summary.open | length }}):
+{% for p in promise_summary.open %}
+- {{ p.entity }}: {{ p.promise }}
+{% else %}
+- None open.
+{% endfor %}

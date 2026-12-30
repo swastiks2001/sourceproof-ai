@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Preferences — SourceProof AI</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+</head>
+<body style="font-family:system-ui,sans-serif;max-width:520px;margin:48px auto;padding:0 20px;">
+  <h1>Update Preferences</h1>
+  <form id="pref-form">
+    <label for="persona">Role Lens</label><br/>
+    <select id="persona">
+      <option value="engineer">Engineer</option>
+      <option value="researcher">Researcher</option>
+      <option value="product">Product / Business</option>
+      <option value="leader">Leader</option>
+      <option value="student">Student</option>
+    </select><br/><br/>
+    <label for="stack">Stack Tags (comma-separated)</label><br/>
+    <input id="stack" type="text" placeholder="python, vllm, rag" /><br/><br/>
+    <button type="submit">Save Preferences</button>
+  </form>
+  <p id="msg"></p>
+  <script>
+    document.getElementById("pref-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const token = new URLSearchParams(window.location.search).get("token");
+      const msg = document.getElementById("msg");
+      if (!token) { msg.textContent = "Missing subscriber token."; return; }
+      const cfg = window.SOURCEPROOF_CONFIG;
+      const client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+      const tags = document.getElementById("stack").value.split(",").map(s => s.trim()).filter(Boolean);
+      const { data, error } = await client.rpc("update_preferences", {
+        p_token: token,
+        p_persona: document.getElementById("persona").value,
+        p_stack_tags: tags,
+        p_editions: ["daily", "weekly"],
+      });
+      msg.textContent = error ? error.message : (data?.message || data?.error || "Saved.");
+    });
+  </script>
+</body>
+</html>

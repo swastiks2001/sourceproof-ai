@@ -1,0 +1,49 @@
+# Deterministic Signal Score (0-100) and Hindsight Score formulas.
+# The LLM only extracts evidence; all arithmetic happens in Python.
+
+weights:
+  primary_source_found: 25       # Official blog, paper, docs, pricing, or repo
+  verifiable_artifact: 25        # Verified repo, open weights, live API, dataset, or demo
+  independent_corroboration: 20  # Distinct outlets covering the same thread (capped)
+  benchmark_rigor: 15            # Third-party/reproducible benchmark vs self-reported
+  availability_now: 15           # Shipped/usable today vs announced/waitlist
+
+penalties:
+  hype_language_max: 15          # Max points deducted for promotional/hype density
+  single_source_rumor: 10        # Deducted when only 1 non-primary outlet reports it
+
+corroboration_cap_sources: 4
+
+labels:
+  shipped_verifiable: "Shipped & verifiable"
+  announced_unavailable: "Announced, not available"
+  research_result: "Research result"
+  single_source_rumor: "Single-source / rumor"
+
+# Primary-source domains used by enrich/primary_sources.py
+primary_domains:
+  - "arxiv.org"
+  - "github.com"
+  - "huggingface.co"
+  - "openai.com"
+  - "anthropic.com"
+  - "deepmind.google"
+  - "ai.google.dev"
+  - "ai.meta.com"
+  - "blogs.microsoft.com"
+  - "research.google"
+  - "pytorch.org"
+  - "docs.vllm.ai"
+  - "paperswithcode.com"
+  - "zenodo.org"
+
+hindsight:
+  horizons_days: [7, 30]
+  weights:
+    stars_delta: 0.40
+    downloads_delta: 0.35
+    followup_count: 0.25
+  normalization_caps:
+    stars_delta: 5000
+    downloads_delta: 100000
+    followup_count: 10

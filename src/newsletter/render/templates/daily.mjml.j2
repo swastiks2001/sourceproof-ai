@@ -1,0 +1,401 @@
+<mjml lang="en">
+  <mj-head>
+    <mj-title>{{ subject }}</mj-title>
+    <mj-preview>{{ preheader }}</mj-preview>
+    <mj-raw>
+      <meta name="color-scheme" content="light dark" />
+      <meta name="supported-color-schemes" content="light dark" />
+    </mj-raw>
+    <mj-attributes>
+      <mj-all font-family="{{ theme.sans | safe }}" />
+      <mj-text color="{{ theme.colors.text }}" font-size="15px" line-height="1.6" padding="0" />
+      <mj-section padding="0" />
+      <mj-column padding="0" />
+    </mj-attributes>
+    <mj-style>
+      a { color: {{ theme.colors.accent }}; text-decoration: none; }
+      .sp-mono { font-family: {{ theme.mono | safe }} !important; }
+      .sp-tear { border-top: 2px dashed {{ theme.colors.tear_line }} !important; }
+      .sp-tear-dark { border-top: 2px dashed {{ theme.colors.tear_line_dark }} !important; }
+      .sp-pad { padding-left: 28px !important; padding-right: 28px !important; }
+      .sp-card-wrap { padding-left: 28px !important; padding-right: 28px !important; }
+      .sp-rate-btn { display: inline-block; min-width: 44px; min-height: 44px; line-height: 44px; text-align: center; border: 1px solid {{ theme.colors.border }}; border-radius: 6px; font-weight: 700; font-size: 14px; color: {{ theme.colors.ink }}; background-color: #FFFFFF; margin: 0 3px; text-decoration: none; }
+      .sp-qh-card { background-color: #F9F9F7; border: 1px solid {{ theme.colors.border }}; border-radius: 6px; padding: 12px 14px; }
+      @media only screen and (max-width: 599px) {
+        .sp-pad > table > tbody > tr > td { padding-left: 16px !important; padding-right: 16px !important; }
+        .sp-pad { padding-left: 16px !important; padding-right: 16px !important; }
+        .sp-card-wrap > table > tbody > tr > td { padding-left: 16px !important; padding-right: 16px !important; }
+        .sp-card-wrap { padding-left: 16px !important; padding-right: 16px !important; }
+        .sp-h1 div { font-size: 26px !important; line-height: 1.2 !important; }
+        .sp-stack { display: block !important; width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; padding-left: 0 !important; padding-right: 0 !important; padding-bottom: 10px !important; }
+      }
+      @media (prefers-color-scheme: dark) {
+        body, .sp-canvas, .sp-canvas > div { background-color: {{ theme.colors.dark_canvas }} !important; }
+        .sp-sheet, .sp-sheet > table, .sp-sheet > table > tbody > tr > td { background-color: {{ theme.colors.dark_card }} !important; }
+        .sp-text, .sp-text div, .sp-text p, .sp-text td, .sp-text a, .sp-text strong { color: {{ theme.colors.dark_text }} !important; }
+        .sp-muted, .sp-muted div, .sp-muted strong { color: {{ theme.colors.dark_muted }} !important; }
+        .sp-lens, .sp-lens strong { background-color: {{ theme.colors.dark_surface }} !important; border-left-color: {{ theme.colors.dark_accent }} !important; color: {{ theme.colors.dark_text }} !important; }
+        .sp-qh-card, .sp-qh-card td { background-color: {{ theme.colors.dark_surface }} !important; border-color: {{ theme.colors.dark_border }} !important; }
+        .sp-qh-cat { color: {{ theme.colors.dark_accent }} !important; }
+        .sp-featured { background-color: {{ theme.colors.dark_card }} !important; border-color: {{ theme.colors.dark_border }} !important; }
+        .sp-btn-primary { background-color: {{ theme.colors.accent }} !important; }
+        .sp-hairline { border-top-color: {{ theme.colors.dark_border }} !important; border-bottom-color: {{ theme.colors.dark_border }} !important; }
+        .sp-tear { border-top-color: {{ theme.colors.dark_border }} !important; }
+        .sp-rate-btn { background-color: {{ theme.colors.dark_surface }} !important; border-color: {{ theme.colors.dark_border }} !important; color: {{ theme.colors.dark_text }} !important; }
+        .sp-accent, .sp-accent a { color: {{ theme.colors.dark_accent }} !important; }
+        .sp-sig-label { color: {{ theme.colors.dark_text }} !important; }
+      }
+      [data-ogsb] .sp-canvas { background-color: {{ theme.colors.dark_canvas }} !important; }
+      [data-ogsb] .sp-sheet, [data-ogsb] .sp-sheet > table, [data-ogsb] .sp-sheet > table > tbody > tr > td { background-color: {{ theme.colors.dark_card }} !important; }
+      [data-ogsc] .sp-text, [data-ogsc] .sp-text a, [data-ogsc] .sp-text strong { color: {{ theme.colors.dark_text }} !important; }
+      [data-ogsc] .sp-muted { color: {{ theme.colors.dark_muted }} !important; }
+      [data-ogsb] .sp-lens { background-color: {{ theme.colors.dark_surface }} !important; }
+      [data-ogsc] .sp-lens, [data-ogsc] .sp-lens strong { color: {{ theme.colors.dark_text }} !important; }
+      [data-ogsb] .sp-qh-card { background-color: {{ theme.colors.dark_surface }} !important; }
+      [data-ogsc] .sp-qh-cat { color: {{ theme.colors.dark_accent }} !important; }
+      [data-ogsb] .sp-featured { background-color: {{ theme.colors.dark_card }} !important; }
+      [data-ogsb] .sp-btn-primary { background-color: {{ theme.colors.accent }} !important; }
+      [data-ogsb] .sp-rate-btn { background-color: {{ theme.colors.dark_surface }} !important; }
+      [data-ogsc] .sp-rate-btn { color: {{ theme.colors.dark_text }} !important; }
+      [data-ogsc] .sp-accent { color: {{ theme.colors.dark_accent }} !important; }
+      [data-ogsc] .sp-sig-label { color: {{ theme.colors.dark_text }} !important; }
+    </mj-style>
+  </mj-head>
+
+  <mj-body background-color="{{ theme.colors.canvas }}" width="600px" css-class="sp-canvas">
+    <!-- 2. MASTHEAD (dark brand-ink by design) -->
+    <mj-section background-color="{{ theme.colors.ink }}" padding="24px 28px 18px 28px" css-class="sp-pad">
+      <mj-column width="58%" vertical-align="middle">
+        <mj-table cellpadding="0" cellspacing="0" role="presentation">
+          <tr>
+            <td width="36" valign="middle" style="padding:0 8px 0 0;">
+              <img src="{{ logo_url }}" width="{{ theme.logo_width }}" height="{{ theme.logo_height }}" alt="✓" style="display:block;border:0;outline:none;text-decoration:none;color:#FFFFFF;font-size:16px;font-weight:700;text-align:center;" />
+            </td>
+            <td valign="middle" style="font-family:{{ theme.sans | safe }};font-size:20px;font-weight:700;letter-spacing:-0.02em;color:#FFFFFF;">
+              {{ theme.wordmark_left }}<span style="color:#9E97F0;">{{ theme.wordmark_accent }}</span>
+            </td>
+          </tr>
+        </mj-table>
+      </mj-column>
+      <mj-column width="42%" vertical-align="middle">
+        <mj-text align="right" font-family="{{ theme.mono | safe }}" font-size="11px" letter-spacing="0.08em" color="{{ theme.colors.masthead_muted }}" css-class="sp-mono">
+          NO. {{ issue_number_padded }} &middot; {{ issue_date_display }}
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-section background-color="{{ theme.colors.ink }}" padding="4px 28px 14px 28px" css-class="sp-pad">
+      <mj-column>
+        <mj-text font-size="32px" line-height="1.15" font-weight="700" color="#FFFFFF" letter-spacing="-0.02em" css-class="sp-h1">
+          {{ masthead_headline }}
+        </mj-text>
+        <mj-text padding-top="10px" font-size="14px" line-height="1.45" color="{{ theme.colors.masthead_muted }}">
+          {{ subline }}
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-section background-color="{{ theme.colors.ink }}" padding="2px 28px 18px 28px" css-class="sp-pad">
+      <mj-column>
+        <mj-table cellpadding="0" cellspacing="0" width="100%" role="presentation">
+          <tr>
+            <td class="sp-tear-dark" style="border-top:2px dashed {{ theme.colors.tear_line_dark }};font-size:0;line-height:0;height:1px;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="padding-top:10px;font-family:{{ theme.mono | safe }};font-size:11px;line-height:1.5;letter-spacing:0.08em;color:{{ theme.colors.masthead_muted }};">
+              {{ meta_strip }}
+            </td>
+          </tr>
+        </mj-table>
+      </mj-column>
+    </mj-section>
+
+    <!-- 3. TODAY AT A GLANCE -->
+    {% if glance_items %}
+    <mj-section background-color="{{ theme.colors.card }}" padding="24px 28px 8px 28px" css-class="sp-sheet sp-pad">
+      <mj-column>
+        <mj-text font-family="{{ theme.mono | safe }}" font-size="11px" font-weight="700" letter-spacing="0.08em" color="{{ theme.colors.text_muted }}" padding-bottom="12px" css-class="sp-mono sp-muted">
+          TODAY AT A GLANCE
+        </mj-text>
+        <mj-table cellpadding="0" cellspacing="0" width="100%" role="presentation">
+          {% for row in glance_items %}
+          <tr>
+            <td width="30" valign="top" style="padding:7px 8px 7px 0;font-family:{{ theme.mono | safe }};font-size:12px;font-weight:700;color:{{ theme.colors.accent }};border-bottom:1px solid {{ theme.colors.border }};" class="sp-accent sp-hairline">
+              {{ row.num }}
+            </td>
+            <td valign="top" style="padding:7px 8px 7px 0;font-size:14px;line-height:1.4;border-bottom:1px solid {{ theme.colors.border }};" class="sp-text sp-hairline">
+              <a href="#{{ row.anchor }}" style="color:{{ theme.colors.text }};font-weight:600;text-decoration:none;" class="sp-text">{{ row.title }}</a>
+            </td>
+            <td valign="top" align="right" style="padding:7px 0 7px 4px;white-space:nowrap;border-bottom:1px solid {{ theme.colors.border }};" class="sp-hairline">
+              <span style="display:inline-block;padding:2px 7px;border-radius:999px;font-family:{{ theme.mono | safe }};font-size:10px;font-weight:700;background-color:{{ row.sig_bg }};color:{{ row.sig_fg }};">
+                {{ row.signal_score }}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+        </mj-table>
+      </mj-column>
+    </mj-section>
+    {% endif %}
+
+    <!-- 4. BY THE NUMBERS (3 stat tiles) -->
+    {% if stat_tiles %}
+    <mj-section background-color="{{ theme.colors.card }}" padding="18px 28px 8px 28px" css-class="sp-sheet sp-pad">
+      <mj-column>
+        <mj-text font-family="{{ theme.mono | safe }}" font-size="11px" font-weight="700" letter-spacing="0.08em" color="{{ theme.colors.text_muted }}" padding-bottom="10px" css-class="sp-mono sp-muted">
+          BY THE NUMBERS
+        </mj-text>
+        <mj-table cellpadding="0" cellspacing="0" width="100%" role="presentation">
+          <tr>
+            {% for tile in stat_tiles %}
+            <td width="33.33%" valign="top" class="sp-stack" style="padding-right:{% if not loop.last %}8px{% else %}0{% endif %};">
+              <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color:{{ tile.bg }};border-radius:6px;">
+                <tr>
+                  <td style="padding:12px 12px;">
+                    <div style="font-size:24px;line-height:1.1;font-weight:700;color:{{ tile.fg }};">{{ tile.value }}</div>
+                    <div style="padding-top:4px;font-family:{{ theme.mono | safe }};font-size:10px;line-height:1.3;letter-spacing:0.06em;text-transform:uppercase;color:{{ tile.fg }};">{{ tile.label }}</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+            {% endfor %}
+          </tr>
+        </mj-table>
+      </mj-column>
+    </mj-section>
+    {% endif %}
+
+    <!-- 5. FEATURED STORY ("If you read only one thing") -->
+    {% if featured %}
+    <mj-section background-color="{{ theme.colors.card }}" padding="22px 28px 8px 28px" css-class="sp-sheet sp-card-wrap">
+      <mj-column>
+        <mj-text font-family="{{ theme.mono | safe }}" font-size="11px" font-weight="700" letter-spacing="0.08em" color="{{ theme.colors.text_muted }}" padding-bottom="8px" css-class="sp-mono sp-muted">
+          IF YOU READ ONLY ONE THING
+        </mj-text>
+        <mj-table cellpadding="0" cellspacing="0" width="100%" role="presentation" css-class="sp-featured" style="border:1px solid {{ theme.colors.border }};border-radius:8px;">
+          <!-- Banner falls back to category pastel cell if images blocked -->
+          <tr>
+            <td bgcolor="{{ featured.cat_bg }}" style="background-color:{{ featured.cat_bg }};line-height:0;font-size:0;">
+              <img src="{{ featured.banner_url }}" width="544" height="140" alt="{{ featured.category }} editorial illustration" style="display:block;width:100%;max-width:544px;height:auto;border:0;" />
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 20px 20px 20px;" class="sp-featured">
+              <div id="{{ featured.anchor }}" style="font-family:{{ theme.mono | safe }};font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:{{ featured.cat_fg }};background-color:{{ featured.cat_bg }};display:inline-block;padding:3px 8px;border-radius:4px;">
+                {{ featured.category }}
+              </div>
+              {% if featured.update_tag %}
+              <div style="display:inline-block;margin-left:6px;font-family:{{ theme.mono | safe }};font-size:11px;color:{{ theme.colors.accent }};font-weight:700;" class="sp-accent">
+                {{ featured.update_tag }}
+              </div>
+              {% endif %}
+              <h2 style="margin:10px 0 8px 0;font-size:21px;line-height:1.28;font-weight:700;color:{{ theme.colors.text }};" class="sp-text">
+                <a href="{{ featured.url }}" style="color:{{ theme.colors.text }};text-decoration:none;" class="sp-text">{{ featured.title }}</a>
+              </h2>
+              <!-- Signal meter (5 table cells) -->
+              <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px 0;">
+                <tr>
+                  {% for cell in featured.signal_cells %}
+                  <td width="16" height="6" bgcolor="{% if cell.filled == '1' %}{{ featured.sig_fill }}{% else %}{{ cell.empty }}{% endif %}" style="width:16px;height:6px;background-color:{% if cell.filled == '1' %}{{ featured.sig_fill }}{% else %}{{ cell.empty }}{% endif %};font-size:0;line-height:0;">&nbsp;</td>
+                  <td width="3" style="width:3px;font-size:0;">&nbsp;</td>
+                  {% endfor %}
+                  <td class="sp-sig-label" style="padding-left:6px;font-family:{{ theme.mono | safe }};font-size:11px;font-weight:700;color:{{ featured.sig_fg }};">
+                    Signal {{ featured.signal_score }} &middot; {{ featured.signal_label }}
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0 0 12px 0;font-size:15px;line-height:1.6;color:{{ theme.colors.text }};" class="sp-text">
+                {{ featured.blurb }}
+              </p>
+              {% if featured.lens_line %}
+              <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 12px 0;">
+                <tr>
+                  <td class="sp-lens" style="background-color:{{ theme.colors.accent_soft }};border-left:3px solid {{ theme.colors.accent }};padding:10px 12px;font-size:14px;line-height:1.5;color:{{ theme.colors.text }};">
+                    <strong>For {{ persona_plural }}:</strong> {{ featured.lens_line }}
+                  </td>
+                </tr>
+              </table>
+              {% endif %}
+              {% if featured.receipts %}
+              <p style="margin:0 0 14px 0;font-family:{{ theme.mono | safe }};font-size:11px;line-height:1.6;color:{{ theme.colors.text_muted }};" class="sp-muted">
+                <strong>RECEIPTS:</strong>
+                {% for r in featured.receipts %}
+                <a href="{{ r.url }}" style="color:{{ theme.colors.accent }};text-decoration:underline;margin-right:8px;" class="sp-accent">{{ r.label }}</a>
+                {% endfor %}
+              </p>
+              {% endif %}
+              {% if featured.try_it_url %}
+              <!-- ONLY primary bulletproof button in the issue -->
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="center" bgcolor="{{ theme.colors.ink }}" class="sp-btn-primary" style="border-radius:6px;background-color:{{ theme.colors.ink }};">
+                    <a href="{{ featured.try_it_url }}" target="_blank" style="display:inline-block;padding:12px 20px;font-family:{{ theme.sans | safe }};font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;min-height:20px;line-height:20px;">
+                      Try it in 5 min &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+              {% endif %}
+            </td>
+          </tr>
+        </mj-table>
+      </mj-column>
+    </mj-section>
+    {% endif %}
+
+    <!-- 6. SECTION STORIES (grouped by category, hairline dividers) -->
+    {% for group in category_groups %}
+    <mj-section background-color="{{ theme.colors.card }}" padding="24px 28px 4px 28px" css-class="sp-sheet sp-pad">
+      <mj-column>
+        <mj-text font-family="{{ theme.mono | safe }}" font-size="11px" font-weight="700" letter-spacing="0.08em" color="{{ group.cat_fg }}" padding-bottom="4px" css-class="sp-mono">
+          {{ group.category | upper }}
+        </mj-text>
+        <mj-table cellpadding="0" cellspacing="0" width="100%" role="presentation">
+          {% for story in group.stories %}
+          <tr>
+            <td style="padding:14px 0 16px 0;{% if not loop.first %}border-top:1px solid {{ theme.colors.border }};{% endif %}" class="sp-hairline">
+              <div id="{{ story.anchor }}">
+                <span style="display:inline-block;padding:2px 7px;border-radius:4px;font-family:{{ theme.mono | safe }};font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;background-color:{{ story.cat_bg }};color:{{ story.cat_fg }};">{{ story.category }}</span>
+                {% if story.update_tag %}
+                <span style="display:inline-block;margin-left:6px;font-family:{{ theme.mono | safe }};font-size:10px;font-weight:700;color:{{ theme.colors.accent }};" class="sp-accent">{{ story.update_tag }}</span>
+                {% endif %}
+              </div>
+              <h3 style="margin:8px 0 6px 0;font-size:19px;line-height:1.3;font-weight:700;color:{{ theme.colors.text }};" class="sp-text">
+                <a href="{{ story.url }}" style="color:{{ theme.colors.text }};text-decoration:none;" class="sp-text">{{ story.title }}</a>
+              </h3>
+              <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 10px 0;">
+                <tr>
+                  {% for cell in story.signal_cells %}
+                  <td width="14" height="5" bgcolor="{% if cell.filled == '1' %}{{ story.sig_fill }}{% else %}{{ cell.empty }}{% endif %}" style="width:14px;height:5px;background-color:{% if cell.filled == '1' %}{{ story.sig_fill }}{% else %}{{ cell.empty }}{% endif %};font-size:0;line-height:0;">&nbsp;</td>
+                  <td width="3" style="width:3px;font-size:0;">&nbsp;</td>
+                  {% endfor %}
+                  <td class="sp-sig-label" style="padding-left:6px;font-family:{{ theme.mono | safe }};font-size:11px;font-weight:700;color:{{ story.sig_fg }};">
+                    Signal {{ story.signal_score }} &middot; {{ story.signal_label }}
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0 0 8px 0;font-size:15px;line-height:1.6;color:{{ theme.colors.text }};" class="sp-text">{{ story.blurb }}</p>
+              {% if story.lens_line %}
+              <p style="margin:0 0 8px 0;font-size:14px;line-height:1.5;color:{{ theme.colors.text_muted }};" class="sp-muted">
+                <strong>For {{ persona_plural }}:</strong> {{ story.lens_line }}
+              </p>
+              {% endif %}
+              {% if story.receipts %}
+              <p style="margin:0;font-family:{{ theme.mono | safe }};font-size:11px;line-height:1.6;color:{{ theme.colors.text_muted }};" class="sp-muted">
+                <strong>RECEIPTS:</strong>
+                {% for r in story.receipts %}
+                <a href="{{ r.url }}" style="color:{{ theme.colors.accent }};text-decoration:underline;margin-right:8px;" class="sp-accent">{{ r.label }}</a>
+                {% endfor %}
+              </p>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </mj-table>
+      </mj-column>
+    </mj-section>
+    {% endfor %}
+
+    <!-- 7. QUICK HITS (2-column grid, stacks on mobile) -->
+    {% if quick_hit_rows %}
+    <mj-section background-color="{{ theme.colors.card }}" padding="18px 28px 8px 28px" css-class="sp-sheet sp-pad">
+      <mj-column>
+        <mj-text font-family="{{ theme.mono | safe }}" font-size="11px" font-weight="700" letter-spacing="0.08em" color="{{ theme.colors.text_muted }}" padding-bottom="10px" css-class="sp-mono sp-muted">
+          QUICK HITS
+        </mj-text>
+        <mj-table cellpadding="0" cellspacing="0" width="100%" role="presentation">
+          {% for pair in quick_hit_rows %}
+          <tr>
+            {% for hit in pair %}
+            <td width="50%" valign="top" class="sp-stack" style="padding:{% if not loop.last %}0 6px 10px 0{% else %}0 0 10px 6px{% endif %};">
+              <table role="presentation" cellpadding="0" cellspacing="0" width="100%" class="sp-qh-card" style="background-color:#F9F9F7;border:1px solid {{ theme.colors.border }};border-radius:6px;">
+                <tr>
+                  <td style="padding:12px 14px;">
+                    <div class="sp-qh-cat" style="font-family:{{ theme.mono | safe }};font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:{{ hit.cat_fg }};">{{ hit.category }}</div>
+                    <div style="margin:5px 0 6px 0;font-size:14px;line-height:1.35;font-weight:700;">
+                      <a href="{{ hit.url }}" style="color:{{ theme.colors.text }};text-decoration:none;" class="sp-text">{{ hit.title }}</a>
+                    </div>
+                    <div style="font-family:{{ theme.mono | safe }};font-size:11px;color:{{ theme.colors.text_muted }};" class="sp-muted">
+                      Signal {{ hit.signal_score }} &middot; {{ hit.source }}
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+            {% endfor %}
+            {% if pair | length == 1 %}
+            <td width="50%" valign="top" class="sp-stack" style="font-size:0;">&nbsp;</td>
+            {% endif %}
+          </tr>
+          {% endfor %}
+        </mj-table>
+      </mj-column>
+    </mj-section>
+    {% endif %}
+
+    <!-- 8. PROMISE LEDGER strip between dashed tear-lines -->
+    {% if promise_items %}
+    <mj-section background-color="{{ theme.colors.card }}" padding="14px 28px 18px 28px" css-class="sp-sheet sp-pad">
+      <mj-column>
+        <mj-table cellpadding="0" cellspacing="0" width="100%" role="presentation">
+          <tr><td class="sp-tear" style="border-top:2px dashed {{ theme.colors.tear_line }};font-size:0;height:1px;">&nbsp;</td></tr>
+          <tr>
+            <td style="padding:14px 0 6px 0;font-family:{{ theme.mono | safe }};font-size:11px;font-weight:700;letter-spacing:0.08em;color:{{ theme.colors.text_muted }};" class="sp-muted">
+              PROMISE LEDGER
+            </td>
+          </tr>
+          {% for p in promise_items %}
+          <tr>
+            <td style="padding:6px 0;font-size:14px;line-height:1.45;color:{{ theme.colors.text }};" class="sp-text">
+              <span style="display:inline-block;padding:2px 7px;border-radius:999px;font-family:{{ theme.mono | safe }};font-size:10px;font-weight:700;text-transform:uppercase;background-color:{{ p.pill_bg }};color:{{ p.pill_fg }};margin-right:6px;">{{ p.pill_label }}</span>
+              <strong>{{ p.entity }}:</strong> &ldquo;{{ p.promise }}&rdquo;
+              <span style="font-family:{{ theme.mono | safe }};font-size:11px;color:{{ theme.colors.text_muted }};" class="sp-muted">({{ p.date_label }})</span>
+            </td>
+          </tr>
+          {% endfor %}
+          <tr><td style="padding-top:12px;"></td></tr>
+          <tr><td class="sp-tear" style="border-top:2px dashed {{ theme.colors.tear_line }};font-size:0;height:1px;">&nbsp;</td></tr>
+        </mj-table>
+      </mj-column>
+    </mj-section>
+    {% endif %}
+
+    <!-- 9. WEEKLY EDITION ONLY: bar chart PNG -->
+    {% if weekly_chart_url %}
+    <mj-section background-color="{{ theme.colors.card }}" padding="8px 28px 20px 28px" css-class="sp-sheet sp-pad">
+      <mj-column>
+        <mj-image src="{{ weekly_chart_url }}" width="544" alt="{{ weekly_chart_alt }}" padding="0" />
+      </mj-column>
+    </mj-section>
+    {% endif %}
+
+    <!-- 10. FOOTER -->
+    <mj-section background-color="{{ theme.colors.card }}" padding="18px 28px 28px 28px" css-class="sp-sheet sp-pad">
+      <mj-column>
+        <mj-text align="center" font-size="14px" font-weight="700" color="{{ theme.colors.text }}" padding-bottom="10px" css-class="sp-text">
+          How useful was today&rsquo;s issue?
+        </mj-text>
+        <mj-table cellpadding="0" cellspacing="0" align="center" role="presentation">
+          <tr>
+            {% for rating in [1, 2, 3, 4, 5] %}
+            <td align="center" style="padding:0 3px;">
+              <a href="{{ feedback_base_url }}&amp;vote={{ rating }}" class="sp-rate-btn" style="display:inline-block;min-width:44px;min-height:44px;line-height:44px;text-align:center;border:1px solid {{ theme.colors.border }};border-radius:6px;font-weight:700;font-size:14px;color:{{ theme.colors.ink }};background-color:#FFFFFF;text-decoration:none;">{{ rating }}</a>
+            </td>
+            {% endfor %}
+          </tr>
+        </mj-table>
+        <mj-text align="center" padding-top="18px" font-family="{{ theme.mono | safe }}" font-size="11px" letter-spacing="0.08em" color="{{ theme.colors.text_muted }}" css-class="sp-mono sp-muted">
+          <a href="{{ scorecard_url }}" style="color:{{ theme.colors.accent }};text-decoration:underline;" class="sp-accent">SCORECARD</a>
+          &nbsp;&middot;&nbsp;
+          <a href="{{ preferences_url }}" style="color:{{ theme.colors.accent }};text-decoration:underline;" class="sp-accent">PREFERENCES</a>
+          &nbsp;&middot;&nbsp;
+          <a href="{{ unsubscribe_url }}" style="color:{{ theme.colors.accent }};text-decoration:underline;" class="sp-accent">UNSUBSCRIBE</a>
+        </mj-text>
+        <mj-text align="center" padding-top="10px" font-size="12px" color="{{ theme.colors.text_muted }}" css-class="sp-muted">
+          You&rsquo;re reading the {{ persona_label }} edition.<br />
+          {{ theme.name }} &middot; {{ theme.tagline }}
+        </mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

@@ -1,0 +1,13 @@
+id: signal
+version: v1
+description: Summarize deterministic signal evidence into one calm, factual rationale sentence.
+output_schema: ExtractedClaimsOutput
+changelog: Initial v1 prompt.
+system: |
+  Given the extracted claims and verified artifacts for an AI story, write a single calm,
+  factual rationale sentence explaining why the evidence supports its Signal Score.
+user: |
+  Title: {title}
+  Primary artifacts: {artifacts}
+  Text:
+  {text}

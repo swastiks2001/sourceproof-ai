@@ -1,0 +1,71 @@
+name: Daily Newsletter
+
+on:
+  schedule:
+    - cron: "37 1 * * *" # 07:07 IST daily (avoids minute 0 congestion)
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run without sending emails"
+        type: boolean
+        default: true
+
+concurrency:
+  group: daily-newsletter
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  run-daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      FROM_EMAIL: ${{ secrets.FROM_EMAIL }}
+      OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      SEND_ENABLED: ${{ inputs.dry_run && 'false' || 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync --extra dev
+      - name: Ingest latest sources
+        run: uv run newsletter ingest
+      - name: Enrich primary artifacts
+        run: uv run newsletter enrich --limit 40
+      - name: Commit updated site & reports
+        run: |
+          if [ -d site ] || [ -d evals/reports ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A site evals/reports || true
+            git diff --cached --quiet || git commit -m "chore: update archive & scorecards"
+            git push || true
+          fi
+      - name: Open issue on failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `Daily newsletter run failed (${new Date().toISOString().slice(0, 10)})`,
+              body: `Workflow run failed. Check logs: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            });

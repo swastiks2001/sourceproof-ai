@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <title>{{ subject }}</title>
+  <style>
+    body { margin: 0; padding: 0; background-color: #f4f5f7; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #111827; }
+    .container { width: 100%; max-width: 640px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e5e7eb; }
+    .header { padding: 24px 28px; background-color: #0f172a; color: #f8fafc; }
+    .brand { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin: 0; color: #ffffff; }
+    .tagline { font-size: 13px; color: #94a3b8; margin: 4px 0 0 0; }
+    .meta { font-size: 12px; color: #cbd5e1; margin-top: 10px; }
+    .section { padding: 20px 28px; border-bottom: 1px solid #e5e7eb; }
+    .label-caps { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #475569; margin: 0 0 10px 0; }
+    .intro { font-size: 15px; line-height: 1.55; color: #1f2937; margin: 0 0 14px 0; }
+    .tldr-list { margin: 0; padding-left: 18px; color: #1f2937; font-size: 14px; line-height: 1.55; }
+    .tldr-list li { margin-bottom: 6px; }
+    .read-one { background-color: #eff6ff; border-left: 4px solid #2563eb; padding: 14px 16px; border-radius: 4px; margin-top: 14px; }
+    .read-one-title { font-size: 14px; font-weight: 700; color: #1e3a8a; margin: 0 0 4px 0; }
+    .read-one-text { font-size: 13px; color: #1e40af; margin: 0; line-height: 1.45; }
+    .item-card { padding: 18px 0; border-bottom: 1px solid #f1f5f9; }
+    .item-title { font-size: 17px; font-weight: 700; color: #0f172a; margin: 0 0 6px 0; line-height: 1.3; }
+    .item-title a { color: #0f172a; text-decoration: none; }
+    .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; margin-right: 6px; margin-bottom: 6px; }
+    .badge-high { background-color: #dcfce7; color: #166534; }
+    .badge-mid { background-color: #fef3c7; color: #92400e; }
+    .badge-low { background-color: #fee2e2; color: #991b1b; }
+    .badge-cat { background-color: #f1f5f9; color: #334155; }
+    .blurb { font-size: 14px; line-height: 1.6; color: #334155; margin: 8px 0; }
+    .lens { font-size: 13px; line-height: 1.5; color: #0f172a; background-color: #f8fafc; border-left: 3px solid #64748b; padding: 8px 12px; margin: 10px 0; }
+    .receipts { font-size: 12px; color: #475569; margin: 8px 0 0 0; }
+    .receipts a { color: #2563eb; text-decoration: underline; margin-right: 10px; }
+    .try-it { font-size: 12px; color: #0f766e; background-color: #f0fdfa; padding: 6px 10px; border-radius: 4px; margin: 8px 0 0 0; }
+    .footer { padding: 20px 28px; background-color: #f8fafc; font-size: 12px; color: #64748b; line-height: 1.5; }
+    .footer a { color: #334155; text-decoration: underline; }
+    @media (prefers-color-scheme: dark) {
+      body { background-color: #020617 !important; color: #e2e8f0 !important; }
+      .container { background-color: #0f172a !important; border-color: #1e293b !important; }
+      .section { border-color: #1e293b !important; }
+      .intro, .tldr-list, .blurb { color: #cbd5e1 !important; }
+      .item-title, .item-title a { color: #f8fafc !important; }
+      .lens { background-color: #1e293b !important; color: #f1f5f9 !important; border-color: #475569 !important; }
+      .footer { background-color: #020617 !important; color: #94a3b8 !important; }
+    }
+  </style>
+</head>
+<body>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+    <tr>
+      <td align="center" style="padding: 16px 8px;">
+        <table role="presentation" class="container" width="640" cellspacing="0" cellpadding="0" border="0">
+          <tr>
+            <td class="header">
+              <p class="brand">{{ product_name }}</p>
+              <p class="tagline">{{ product_tagline }}</p>
+              <p class="meta">{{ issue_date }} &middot; {{ reading_minutes }} min read &middot; Lens: {{ persona_label | default("Engineer") }}</p>
+            </td>
+          </tr>
+
+          <tr>
+            <td class="section">
+              <p class="intro">{{ intro }}</p>
+              {% if tldr %}
+              <p class="label-caps">TL;DR</p>
+              <ul class="tldr-list">
+                {% for bullet in tldr %}
+                <li>{{ bullet }}</li>
+                {% endfor %}
+              </ul>
+              {% endif %}
+              {% if read_one_title %}
+              <div class="read-one">
+                <p class="read-one-title">If you read only one thing: {{ read_one_title }}</p>
+                <p class="read-one-text">{{ read_one_reason }}</p>
+              </div>
+              {% endif %}
+            </td>
+          </tr>
+
+          <tr>
+            <td class="section" style="padding-top: 8px; padding-bottom: 8px;">
+              {% for item in items %}
+              <div class="item-card">
+                <p class="item-title">
+                  <a href="{{ item.url }}">{{ item.title }}</a>
+                </p>
+                <div>
+                  {% if item.signal_score >= 70 %}
+                  <span class="badge badge-high">Signal {{ item.signal_score }}/100 &middot; {{ item.signal_label }}</span>
+                  {% elif item.signal_score >= 45 %}
+                  <span class="badge badge-mid">Signal {{ item.signal_score }}/100 &middot; {{ item.signal_label }}</span>
+                  {% else %}
+                  <span class="badge badge-low">Signal {{ item.signal_score }}/100 &middot; {{ item.signal_label }}</span>
+                  {% endif %}
+                  <span class="badge badge-cat">{{ item.category }}</span>
+                </div>
+                <p class="blurb">{{ item.blurb }}</p>
+                {% if item.lens_line %}
+                <p class="lens"><strong>Why it matters for you ({{ persona_label | default("Engineer") }}):</strong> {{ item.lens_line }}</p>
+                {% endif %}
+                {% if item.receipt_urls %}
+                <p class="receipts"><strong>Receipts:</strong>
+                  {% for r_url in item.receipt_urls %}
+                  <a href="{{ r_url }}">Source {{ loop.index }}</a>
+                  {% endfor %}
+                  {% if item.thread_id %}
+                  <a href="{{ site_base_url }}/threads/{{ item.thread_id }}.html">Thread timeline</a>
+                  {% endif %}
+                </p>
+                {% endif %}
+                {% if item.try_it %}
+                <p class="try-it">{{ item.try_it }}</p>
+                {% endif %}
+              </div>
+              {% endfor %}
+            </td>
+          </tr>
+
+          <tr>
+            <td class="footer">
+              <p style="margin: 0 0 6px 0;">
+                <strong>Open Scorecard:</strong>
+                <a href="{{ site_base_url }}/scorecards/{{ issue_date }}.html">Inspect this issue's eval metrics, dropped items, models &amp; prompt versions</a>
+              </p>
+              <p style="margin: 0;">
+                <a href="{{ site_base_url }}/promises.html">Promise Ledger</a> &middot;
+                <a href="{{ site_base_url }}/archive/{{ issue_date }}.html">Web version</a> &middot;
+                <a href="{{ unsubscribe_url }}">Unsubscribe</a>
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

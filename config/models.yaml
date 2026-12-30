@@ -1,0 +1,90 @@
+# Role-to-model routing configuration.
+# Code asks the router for a ROLE, never a model name.
+# Run `newsletter models check` to verify active model IDs on your API key.
+
+defaults:
+  max_retries: 3
+  timeout_seconds: 60
+
+roles:
+  ranker:
+    provider: google
+    model: gemini-3.5-flash-lite
+    temperature: 0.1
+    thinking_budget: 0
+    max_output_tokens: 4096
+    fallback_role: writer
+    enabled: true
+    description: "High-volume scoring, classification, and batch triage."
+
+  extractor:
+    provider: google
+    model: gemini-3.5-flash-lite
+    temperature: 0.0
+    thinking_budget: 0
+    max_output_tokens: 4096
+    fallback_role: writer
+    enabled: true
+    description: "Novelty, claim, promise, and signal evidence extraction."
+
+  writer:
+    provider: google
+    model: gemini-3.8-flash
+    temperature: 0.3
+    thinking_budget: 1024
+    max_output_tokens: 4096
+    fallback_role: ranker
+    enabled: true
+    description: "Blurbs, role lenses, and editor copy."
+
+  reviser:
+    provider: google
+    model: gemini-3.8-flash
+    temperature: 0.2
+    thinking_budget: 1024
+    max_output_tokens: 4096
+    fallback_role: ranker
+    enabled: true
+    description: "Fixes items that failed Gate 1 or Gate 2."
+
+  judge:
+    provider: google
+    model: gemini-3.6-flash
+    temperature: 0.0
+    thinking_budget: 2048
+    max_output_tokens: 4096
+    fallback_role: writer
+    enabled: true
+    description: "Primary LLM-as-a-judge (free-tier Flash with high thinking; distinct model version from writer)."
+
+  judge_2:
+    provider: groq
+    model: openai/gpt-oss-120b
+    temperature: 0.0
+    thinking_budget: null
+    max_output_tokens: 4096
+    fallback_role: null
+    enabled: true
+    optional: true
+    description: "Optional cross-family judge (Groq free tier; skipped if GROQ_API_KEY unset)."
+
+  improver:
+    provider: google
+    model: gemini-3.6-flash
+    temperature: 0.2
+    thinking_budget: 4096
+    max_output_tokens: 8192
+    fallback_role: writer
+    enabled: true
+    description: "Weekly self-improvement agent (free-tier long context)."
+
+  illustrator:
+    provider: google
+    model: null
+    temperature: 0.4
+    thinking_budget: null
+    max_output_tokens: 1024
+    fallback_role: null
+    enabled: false
+    optional: true
+    description: "Optional issue header image generator (off by default)."

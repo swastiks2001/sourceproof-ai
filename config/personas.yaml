@@ -1,0 +1,29 @@
+# Role lenses (max 5 variants; generated per role, never per subscriber).
+
+default_persona: engineer
+
+personas:
+  engineer:
+    label: "Engineer"
+    description: "Software, ML, and AI engineers building and shipping production systems."
+    focus: "APIs, latencies, SDKs, open weights, deployment, pricing, and integration risk."
+
+  researcher:
+    label: "Researcher"
+    description: "AI/ML researchers, PhD students, and scientists evaluating methods and benchmarks."
+    focus: "Methodology, ablations, reproducibility, benchmark validity, and open datasets."
+
+  product:
+    label: "Product / Business"
+    description: "Product managers, founders, and GTM leaders evaluating user value and strategy."
+    focus: "User capabilities, unit economics, market positioning, and competitive impact."
+
+  leader:
+    label: "Leader"
+    description: "CTOs, VPs of Engineering, and executives making org, build-vs-buy, and policy calls."
+    focus: "Governance, vendor lock-in, safety/compliance risk, cost trajectory, and talent impact."
+
+  student:
+    label: "Student"
+    description: "Students and self-learners building foundational AI skills and portfolios."
+    focus: "Core concepts worth learning, free/accessible tools to try, and clear mental models."
