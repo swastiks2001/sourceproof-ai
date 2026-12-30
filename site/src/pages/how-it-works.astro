@@ -1,0 +1,29 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+<BaseLayout title="How it works" description="Pipeline, two quality gates, Signal Score formula, and correction policy.">
+  <section class="section">
+    <div class="container" style="max-width:820px;">
+      <div class="mono muted">METHODOLOGY</div>
+      <h1 style="margin:8px 0 16px;font-size:36px;letter-spacing:-0.02em;">How SourceProof AI works</h1>
+
+      <div class="card" style="margin-bottom:18px;">
+        <h2>1. Two Independent Quality Gates</h2>
+        <p style="margin-bottom:10px;"><strong>Gate 1 (Rule-based checks):</strong> verifies every URL exists in the input/enriched set, receipts point only to primary sources, numbers in blurbs match source text, no banned hype phrases leak through, and the reading budget stays under 5 minutes.</p>
+        <p><strong>Gate 2 (Independent LLM judge):</strong> scores faithfulness, signal honesty, relevance, clarity, and role-lens specificity. Any unsupported claim drops faithfulness ≤ 2 and triggers auto-revision or removal.</p>
+      </div>
+
+      <div class="card" style="margin-bottom:18px;">
+        <h2>2. Signal Score Formula (0–100)</h2>
+        <p class="mono" style="color:var(--sp-accent);font-size:13px;line-height:1.8;">
+          Primary source found (+25) + Verifiable artifact (+25) + Independent corroboration (+20, capped at 4 outlets) + Third-party benchmark (+15) + Available today (+15) − Hype penalty (max −15) − Single-source rumor (−10).
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>3. Correction Policy</h2>
+        <p>If an error slips past both gates, we update the web archive, record the change in the issue’s scorecard, and note the correction in the next morning’s story thread update.</p>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

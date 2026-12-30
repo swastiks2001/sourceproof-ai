@@ -1,0 +1,32 @@
+---
+interface Props {
+  id?: string;
+  buttonLabel?: string;
+}
+const { id = "inline-sub", buttonLabel = "Get the brief →" } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+---
+<form class="inline-form" id={id} action={`${base}/check-inbox/`} method="get" novalidate>
+  <label for={`${id}-email`} class="skip-link">Email address</label>
+  <input id={`${id}-email`} name="email" type="email" required placeholder="you@company.com" autocomplete="email" />
+  <input type="text" name="website" tabindex="-1" autocomplete="off" style="display:none" aria-hidden="true" />
+  <button class="btn btn-primary" type="submit">{buttonLabel}</button>
+</form>
+<p class="form-micro">No spam. One-click unsubscribe. We never sell your email.</p>
+<script is:inline define:vars={{ id, base }}>
+  const form = document.getElementById(id);
+  if (form) {
+    form.addEventListener("submit", (e) => {
+      const emailInput = document.getElementById(id + "-email");
+      const hp = form.querySelector('input[name="website"]');
+      if (hp && hp.value) { e.preventDefault(); return; }
+      if (!emailInput || !emailInput.value.includes("@")) {
+        e.preventDefault();
+        emailInput && emailInput.focus();
+        return;
+      }
+      e.preventDefault();
+      window.location.href = `${base}/check-inbox/?email=${encodeURIComponent(emailInput.value.trim())}`;
+    });
+  }
+</script>

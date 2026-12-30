@@ -21,6 +21,11 @@ out/
 tmp/
 *.log
 
+# Astro static site build artifacts
+site/node_modules/
+site/dist/
+site/.astro/
+
 # OS / Editor
 .DS_Store
 Thumbs.db

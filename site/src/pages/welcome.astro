@@ -1,0 +1,59 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { ROLE_EDITIONS, ISSUES } from "../data/site-data";
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const suggested = ["python", "vllm", "pytorch", "langchain", "rag", "evals", "cuda", "open-weights"];
+---
+<BaseLayout title="Welcome">
+  <section class="container">
+    <div class="card form-card" style="max-width:680px;">
+      <span class="chip chip-verified">Confirmed</span>
+      <h1 style="margin:10px 0 6px;">You’re in!</h1>
+      <p class="muted" style="margin-top:0;">Optional: tailor your edition below. Takes 10 seconds, change anytime.</p>
+
+      <div class="field">
+        <label>Role lens</label>
+        <div class="role-grid">
+          {ROLE_EDITIONS.map((r, i) => (
+            <label class="role-option">
+              <input type="radio" name="role" value={r.key} checked={i === 0} />
+              <span><strong>{r.name}</strong><br/><small class="muted">{r.example}</small></span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Stack tags (optional)</label>
+        <div>
+          {suggested.map((tag) => (
+            <button type="button" class="chip-toggle" aria-pressed="false" data-tag={tag}>{tag}</button>
+          ))}
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="welcome-freq">Frequency</label>
+        <select id="welcome-freq">
+          <option value="daily">Daily (07:07 IST) + Sunday Weekly</option>
+          <option value="weekly">Weekly only (Sunday)</option>
+        </select>
+      </div>
+
+      <button id="save-welcome" class="btn btn-primary" type="button">Save preferences</button>
+      <a class="btn btn-secondary" style="margin-left:8px;" href={`${base}/archive/${ISSUES[0].slug}/`}>Read latest issue &rarr;</a>
+      <div id="welcome-toast" class="toast" role="status">Preferences saved! Add us to your contacts so briefs land in Primary.</div>
+    </div>
+  </section>
+  <script is:inline>
+    document.querySelectorAll(".chip-toggle").forEach((b) => {
+      b.addEventListener("click", () => {
+        const cur = b.getAttribute("aria-pressed") === "true";
+        b.setAttribute("aria-pressed", String(!cur));
+      });
+    });
+    document.getElementById("save-welcome").addEventListener("click", () => {
+      document.getElementById("welcome-toast").classList.add("show");
+    });
+  </script>
+</BaseLayout>

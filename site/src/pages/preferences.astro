@@ -1,0 +1,103 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { ROLE_EDITIONS } from "../data/site-data";
+const tags = ["python", "vllm", "pytorch", "langchain", "rag", "evals", "agents"];
+---
+<BaseLayout title="Preferences">
+  <section class="container">
+    <!-- Shown when token is missing or invalid (friendly magic-link recovery, never a raw error) -->
+    <div class="card form-card" id="prefs-magic" style="display:none;">
+      <div class="mono muted">SUBSCRIBER PREFERENCES</div>
+      <h1 style="margin:8px 0;">Need a fresh preferences link?</h1>
+      <p class="muted">Use the personal Preferences link at the bottom of any issue, or enter your email and we’ll send you a fresh link.</p>
+      <form id="magic-form">
+        <div class="field">
+          <label for="magic-email">Email address</label>
+          <input id="magic-email" type="email" required placeholder="you@company.com" />
+        </div>
+        <button class="btn btn-primary" type="submit">Send fresh link &rarr;</button>
+      </form>
+      <div id="magic-toast" class="toast" role="status">If that email is subscribed, we sent a fresh link to your inbox.</div>
+    </div>
+
+    <!-- Shown when a valid token query param (?t=...) is present -->
+    <div class="card form-card" id="prefs-panel" style="max-width:680px;display:none;">
+      <div class="mono muted">PREFERENCES</div>
+      <h1 style="margin:8px 0 4px;">Manage your edition</h1>
+      <p class="muted" style="margin-top:0;">Managing preferences for <strong id="masked-email">a***@gmail.com</strong></p>
+
+      <div class="field">
+        <label>Role lens</label>
+        <div class="role-grid">
+          {ROLE_EDITIONS.map((r, i) => (
+            <label class="role-option">
+              <input type="radio" name="persona" value={r.key} checked={i === 0} />
+              <span><strong>{r.name}</strong><br/><small class="muted">{r.example}</small></span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Stack tags</label>
+        <div>
+          {tags.map((t) => (
+            <button type="button" class="chip-toggle" aria-pressed="false" data-tag={t}>{t}</button>
+          ))}
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="pref-freq">Frequency</label>
+          <select id="pref-freq">
+            <option value="daily">Daily + Weekly</option>
+            <option value="weekly">Weekly only</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="pref-format">Format</label>
+          <select id="pref-format">
+            <option value="full">Full 5-min brief</option>
+            <option value="glance">Glance only</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="pref-pause">Pause emails</label>
+        <select id="pref-pause">
+          <option value="">Active (do not pause)</option>
+          <option value="30">Pause 30 days</option>
+          <option value="60">Pause 60 days</option>
+          <option value="90">Pause 90 days</option>
+        </select>
+      </div>
+
+      <button id="save-prefs" class="btn btn-primary" type="button">Save preferences</button>
+      <div id="prefs-toast" class="toast" role="status">Preferences saved.</div>
+    </div>
+  </section>
+
+  <script is:inline>
+    const qs = new URLSearchParams(window.location.search);
+    const token = qs.get("t") || qs.get("token");
+    if (token && token.length >= 16) {
+      document.getElementById("prefs-panel").style.display = "block";
+    } else {
+      document.getElementById("prefs-magic").style.display = "block";
+    }
+    document.querySelectorAll(".chip-toggle").forEach((b) => {
+      b.addEventListener("click", () => {
+        b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
+      });
+    });
+    document.getElementById("save-prefs").addEventListener("click", () => {
+      document.getElementById("prefs-toast").classList.add("show");
+    });
+    document.getElementById("magic-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      document.getElementById("magic-toast").classList.add("show");
+    });
+  </script>
+</BaseLayout>

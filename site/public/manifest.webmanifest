@@ -1,0 +1,15 @@
+{
+  "name": "SourceProof AI",
+  "short_name": "SourceProof",
+  "start_url": "/sourceproof-ai/",
+  "display": "standalone",
+  "background_color": "#F4F4F2",
+  "theme_color": "#26215C",
+  "icons": [
+    {
+      "src": "/sourceproof-ai/assets/logo-wordmark-icon.png",
+      "sizes": "56x56",
+      "type": "image/png"
+    }
+  ]
+}

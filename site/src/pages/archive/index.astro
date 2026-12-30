@@ -1,0 +1,53 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { ISSUES } from "../../data/site-data";
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+---
+<BaseLayout title="Archive" description="Browse every SourceProof AI issue, filterable by category and signal label.">
+  <section class="section">
+    <div class="container">
+      <div class="mono muted">ARCHIVE</div>
+      <h1 style="margin:8px 0 16px;font-size:36px;letter-spacing:-0.02em;">Every past issue</h1>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:24px;">
+        <label for="arch-q" class="skip-link">Search archive</label>
+        <input id="arch-q" type="text" placeholder="Search headlines..." style="flex:1 1 240px;min-height:44px;padding:0 12px;border:1px solid var(--sp-border);border-radius:8px;background:var(--sp-card);color:var(--sp-text);" />
+        <label for="arch-cat" class="skip-link">Filter by category</label>
+        <select id="arch-cat" style="min-height:44px;padding:0 12px;border:1px solid var(--sp-border);border-radius:8px;background:var(--sp-card);color:var(--sp-text);">
+          <option value="">All categories</option>
+          <option value="Open Source">Open Source</option>
+          <option value="Research">Research</option>
+          <option value="Models & Tools">Models &amp; Tools</option>
+          <option value="Industry & Funding">Industry &amp; Funding</option>
+          <option value="Policy & Safety">Policy &amp; Safety</option>
+        </select>
+      </div>
+
+      <div class="grid-2" id="archive-grid">
+        {ISSUES.map((issue) => (
+          <article class="card archive-item" data-title={issue.headline.toLowerCase()} data-cats={issue.stories.map((s) => s.category).join("|")}>
+            <div class="mono muted">NO. {issue.number} &middot; {issue.displayDate} &middot; {issue.readMinutes} MIN</div>
+            <h3><a href={`${base}/archive/${issue.slug}/`} style="color:var(--sp-text);text-decoration:none;">{issue.headline}</a></h3>
+            <p>{issue.verifiedCount} verified &middot; {issue.selfReportedCount} self-reported &middot; {issue.droppedCount} dropped</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+  <script is:inline>
+    const q = document.getElementById("arch-q");
+    const cat = document.getElementById("arch-cat");
+    const items = Array.from(document.querySelectorAll(".archive-item"));
+    function applyFilter() {
+      const qv = q.value.trim().toLowerCase();
+      const cv = cat.value;
+      items.forEach((el) => {
+        const matchQ = !qv || el.dataset.title.includes(qv);
+        const matchC = !cv || el.dataset.cats.includes(cv);
+        el.style.display = matchQ && matchC ? "" : "none";
+      });
+    }
+    q.addEventListener("input", applyFilter);
+    cat.addEventListener("change", applyFilter);
+  </script>
+</BaseLayout>

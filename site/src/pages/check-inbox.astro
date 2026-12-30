@@ -1,0 +1,29 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+---
+<BaseLayout title="Check your inbox">
+  <section class="container">
+    <div class="card form-card" style="text-align:center;">
+      <div class="mono" style="color:var(--sp-accent);">ALMOST IN</div>
+      <h1 style="margin:10px 0;">Check your inbox</h1>
+      <p style="font-size:16px;">We sent a confirmation link to <strong id="inbox-email">your email</strong>. Check Spam or Promotions if needed.</p>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:20px;">
+        <button id="resend-btn" class="btn btn-secondary" type="button">Resend link</button>
+        <a class="btn btn-primary" href={`${base}/subscribe/`}>Wrong email? Go back</a>
+      </div>
+      <p id="resend-msg" class="form-micro" aria-live="polite"></p>
+    </div>
+  </section>
+  <script is:inline>
+    const email = new URLSearchParams(window.location.search).get("email");
+    if (email) document.getElementById("inbox-email").textContent = email;
+    let cooled = false;
+    document.getElementById("resend-btn").addEventListener("click", () => {
+      const msg = document.getElementById("resend-msg");
+      if (cooled) { msg.textContent = "Please wait a moment before resending."; return; }
+      cooled = true;
+      msg.textContent = "If that email is valid, a fresh confirmation link is on its way.";
+    });
+  </script>
+</BaseLayout>

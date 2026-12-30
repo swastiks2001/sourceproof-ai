@@ -1,0 +1,51 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { ISSUES } from "../../data/site-data";
+
+export function getStaticPaths() {
+  return ISSUES.map((issue, idx) => ({
+    params: { slug: issue.slug },
+    props: {
+      issue,
+      prev: ISSUES[idx + 1] ?? null,
+      next: ISSUES[idx - 1] ?? null,
+    },
+  }));
+}
+
+const { issue, prev, next } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+---
+<BaseLayout title={`No. ${issue.number} — ${issue.headline}`} description={issue.headline}>
+  <article class="container" style="max-width:740px;padding:36px 24px 60px;">
+    <div class="receipt-card">
+      <div class="receipt-head">
+        <div class="mono" style="color:#c9c5ee;">NO. {issue.number} &middot; {issue.displayDate} &middot; {issue.readMinutes} MIN READ</div>
+        <h1 style="margin:12px 0 8px;font-size:clamp(26px,4vw,34px);line-height:1.15;color:#fff;">{issue.headline}</h1>
+        <hr class="tear-line-dark" />
+        <div class="receipt-strip">VERIFIED {issue.verifiedCount} &middot; SELF-REPORTED {issue.selfReportedCount} &middot; RUMOR {issue.rumorCount} &middot; DROPPED {issue.droppedCount}</div>
+      </div>
+      <div class="receipt-body">
+        {issue.stories.map((s) => (
+          <section style="padding:18px 0;border-bottom:1px solid var(--sp-border);">
+            <span class="chip chip-verified">{s.category} &middot; Signal {s.signalScore}</span>
+            {s.updateSince && <span class="mono" style="margin-left:8px;color:var(--sp-accent);">Update since {s.updateSince}</span>}
+            <h2 style="margin:10px 0 8px;font-size:21px;">{s.title}</h2>
+            <p style="margin:0 0 10px;">{s.blurb}</p>
+            <div style="background:var(--sp-accent-soft);border-left:3px solid var(--sp-accent);padding:10px 12px;font-size:14px;margin-bottom:10px;">
+              <strong>For engineers:</strong> {s.lensEngineer}
+            </div>
+            <div class="mono muted">
+              RECEIPTS: {s.receipts.map((r) => <a href={r.url} style="margin-right:10px;">{r.label}</a>)}
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+
+    <nav style="display:flex;justify-content:space-between;gap:12px;margin-top:24px;flex-wrap:wrap;" aria-label="Issue navigation">
+      {prev ? <a class="btn btn-secondary" href={`${base}/archive/${prev.slug}/`}>&larr; No. {prev.number}</a> : <span></span>}
+      {next ? <a class="btn btn-secondary" href={`${base}/archive/${next.slug}/`}>No. {next.number} &rarr;</a> : <span></span>}
+    </nav>
+  </article>
+</BaseLayout>

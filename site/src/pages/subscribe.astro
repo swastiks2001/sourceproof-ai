@@ -1,0 +1,31 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+---
+<BaseLayout title="Subscribe" description="Subscribe free to SourceProof AI — daily 5-minute brief with primary-source receipts.">
+  <section class="container">
+    <div class="card form-card">
+      <div class="mono muted">FREE &middot; DAILY 07:07 IST &middot; 5 MIN READ</div>
+      <h1 style="margin:10px 0 8px;font-size:32px;letter-spacing:-0.02em;">Get the morning brief</h1>
+      <p class="muted" style="margin-top:0;">Enter your email below. We’ll send a single-use confirmation link — pick your role lens right after confirming.</p>
+      <form id="sub-page-form" novalidate>
+        <div class="field">
+          <label for="sub-email">Email address</label>
+          <input id="sub-email" name="email" type="email" required placeholder="you@company.com" autocomplete="email" />
+        </div>
+        <input type="text" name="website" tabindex="-1" autocomplete="off" style="display:none" aria-hidden="true" />
+        <div class="cf-turnstile" data-sitekey="TURNSTILE_SITE_KEY_OPTIONAL" style="margin-bottom:14px;"></div>
+        <button class="btn btn-primary" style="width:100%;" type="submit">Send confirmation link &rarr;</button>
+      </form>
+      <p class="form-micro">Double opt-in. We never sell or share your email. Unsubscribe in one click anytime.</p>
+    </div>
+  </section>
+  <script is:inline define:vars={{ base }}>
+    document.getElementById("sub-page-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const email = document.getElementById("sub-email").value.trim();
+      if (!email.includes("@")) return;
+      window.location.href = `${base}/check-inbox/?email=${encodeURIComponent(email)}`;
+    });
+  </script>
+</BaseLayout>

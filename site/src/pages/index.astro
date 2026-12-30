@@ -1,0 +1,184 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SubscribeForm from "../components/SubscribeForm.astro";
+import { ISSUES, REJECTED_CLAIMS, ROLE_EDITIONS, FAQS, PROOF_STATS } from "../data/site-data";
+
+const latest = ISSUES[0];
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const chipClass = (label: string) => {
+  const l = label.toLowerCase();
+  if (l.includes("shipped")) return "chip-verified";
+  if (l.includes("research")) return "chip-research";
+  if (l.includes("announced")) return "chip-announced";
+  return "chip-rumor";
+};
+const sample = latest.stories[0];
+const filled = Math.round(sample.signalScore / 20);
+---
+<BaseLayout title="AI news you can verify">
+  <!-- 1. HERO (2 columns) -->
+  <section class="hero">
+    <div class="container hero-grid">
+      <div>
+        <div class="mono muted">DAILY &middot; 07:07 IST &middot; 5 MIN READ &middot; FREE</div>
+        <h1>AI news you can <span class="hl">verify</span>, not just believe.</h1>
+        <p class="hero-sub">A calm 5-minute morning brief linking every story to primary sources, showing a 0–100 Signal Score, and publishing what we dropped for weak evidence.</p>
+        <SubscribeForm id="hero-sub" buttonLabel="Get the brief →" />
+        <div class="proof-row" aria-label="Verified proof stats">
+          <div class="proof-stat">
+            <strong>{PROOF_STATS.receiptsChecked}</strong>
+            <span>Sources Checked</span>
+          </div>
+          <div class="proof-stat">
+            <strong>{PROOF_STATS.claimsDropped}</strong>
+            <span>Claims Dropped</span>
+          </div>
+          <div class="proof-stat">
+            <strong>{PROOF_STATS.issuesPublished}</strong>
+            <span>Issues Published</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- LIVE preview card of the latest issue -->
+      <aside class="receipt-card" aria-label="Latest issue preview">
+        <div class="receipt-head">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span class="wordmark wordmark-on-dark" style="font-size:16px;min-height:auto;">
+              <img src={`${base}/assets/logo-wordmark-icon.png`} width="22" height="22" alt="" />
+              <span>SourceProof<span class="ai">AI</span></span>
+            </span>
+            <span class="mono" style="color:#c9c5ee;">NO. {latest.number} &middot; {latest.displayDate}</span>
+          </div>
+          <h2>{latest.headline}</h2>
+          <hr class="tear-line-dark" />
+          <div class="receipt-strip">
+            VERIFIED {latest.verifiedCount} &middot; SELF-REPORTED {latest.selfReportedCount} &middot; RUMOR {latest.rumorCount}
+          </div>
+        </div>
+        <div class="receipt-body">
+          <div class="mono muted" style="margin-bottom:8px;">TODAY AT A GLANCE</div>
+          {latest.stories.slice(0, 3).map((s, idx) => (
+            <div class="glance-row">
+              <span class="glance-num">0{idx + 1}</span>
+              <span><strong>{s.title}</strong></span>
+              <span class={`chip ${chipClass(s.signalLabel)}`}>{s.signalScore}</span>
+            </div>
+          ))}
+          <div style="margin-top:16px;">
+            <a class="btn btn-secondary" style="width:100%;" href={`${base}/archive/${latest.slug}/`}>Read the full issue &rarr;</a>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 2. HOW IT WORKS (3 tiles) -->
+  <section class="section">
+    <div class="container">
+      <div class="mono muted">HOW IT WORKS</div>
+      <h2>Built for trust and memory, not hype</h2>
+      <div class="grid-3">
+        <article class="card">
+          <span class="chip chip-verified">01 &middot; Receipts</span>
+          <h3>Primary sources on every story</h3>
+          <p>Every item links directly to papers, public repos, model cards, official docs, or pricing pages — never vague summaries.</p>
+        </article>
+        <article class="card">
+          <span class="chip chip-research">02 &middot; Signal Score</span>
+          <h3>Clear 0–100 evidence score</h3>
+          <p>Scored from five objective checks: primary source, verifiable artifact, independent corroboration, benchmark rigor, and live availability.</p>
+        </article>
+        <article class="card">
+          <span class="chip chip-announced">03 &middot; Story Threads</span>
+          <h3>Memory across weeks</h3>
+          <p>Follow-ups only run when genuinely new facts arrive, framed as “What’s new since &lt;date&gt;”, plus a weekly Promise Ledger.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. WHAT WE DROP -->
+  <section class="section">
+    <div class="container">
+      <div class="mono muted">WHAT WE DROP</div>
+      <h2>Claims our quality gates rejected</h2>
+      <div class="grid-3">
+        {REJECTED_CLAIMS.map((rc) => (
+          <article class="card">
+            <span class="chip chip-drop">{rc.tag}</span>
+            <h3 style="font-size:17px;">{rc.claim}</h3>
+            <p><strong style="color:var(--sp-text);">{rc.source}:</strong> {rc.reason}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. SAMPLE SIGNAL SCORE EXPLAINER -->
+  <section class="section">
+    <div class="container">
+      <div class="mono muted">SAMPLE SCORE</div>
+      <h2>How a single story earns {sample.signalScore}/100</h2>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <h3 style="margin:0;">{sample.title}</h3>
+          <div>
+            <span class="signal-meter" aria-label={`Signal meter ${filled} of 5`}>
+              {[0,1,2,3,4].map((i) => (
+                <span class="sig-cell" style={i < filled ? "background:var(--sig-ver-fill)" : ""}></span>
+              ))}
+            </span>
+            <span class="chip chip-verified" style="margin-left:8px;">Signal {sample.signalScore} &middot; {sample.signalLabel}</span>
+          </div>
+        </div>
+        <p style="margin-top:12px;">{sample.blurb}</p>
+        <hr class="tear-line" style="margin:18px 0;" />
+        <div class="mono muted">
+          PRIMARY SOURCE +25 &middot; VERIFIED REPO +25 &middot; CORROBORATION +15 &middot; BENCHMARK +15 &middot; AVAILABLE NOW +8 &nbsp;|&nbsp;
+          RECEIPT: <a href={sample.receipts[0].url}>{sample.receipts[0].label}</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. ROLE EDITIONS -->
+  <section class="section">
+    <div class="container">
+      <div class="mono muted">ROLE EDITIONS</div>
+      <h2>One verified brief, tailored to your seat</h2>
+      <div class="grid-4">
+        {ROLE_EDITIONS.map((r) => (
+          <article class="card">
+            <div class="mono" style="color:var(--sp-accent);">{r.name}</div>
+            <p style="margin-top:8px;">“{r.example}”</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. FAQ -->
+  <section class="section">
+    <div class="container faq">
+      <div class="mono muted">FAQ</div>
+      <h2>Straight answers</h2>
+      {FAQS.map((item) => (
+        <details>
+          <summary>{item.q}</summary>
+          <p>{item.a}</p>
+        </details>
+      ))}
+    </div>
+  </section>
+
+  <!-- 7. FINAL CTA BAND -->
+  <section class="container">
+    <div class="cta-band">
+      <div class="mono" style="color:#c9c5ee;margin-bottom:8px;">START FREE &middot; 07:07 IST</div>
+      <h2>Read AI news that shows its work.</h2>
+      <p>Join with one email. Zero spam, zero hype, one-click unsubscribe anytime.</p>
+      <SubscribeForm id="footer-sub" buttonLabel="Get the brief →" />
+    </div>
+  </section>
+</BaseLayout>
