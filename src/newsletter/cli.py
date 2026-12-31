@@ -19,7 +19,7 @@ from newsletter.config import (
 )
 from newsletter.deliver.variants import build_persona_variant
 from newsletter.enrich.artifacts import enrich_article_artifacts
-from newsletter.enrich.github import fetch_trending_ai_repos
+from newsletter.enrich.github import fetch_recent_repo_releases, fetch_trending_ai_repos
 from newsletter.enrich.huggingface import fetch_trending_models
 from newsletter.ingest.arxiv import fetch_arxiv_categories
 from newsletter.ingest.hackernews import fetch_hackernews
@@ -31,6 +31,7 @@ from newsletter.render.render import render_daily_issue
 from newsletter.store.db import get_connection, run_migrations
 from newsletter.store.repositories import (
     fetch_recent_articles,
+    record_github_star_snapshot,
     upsert_articles,
     upsert_artifact,
     upsert_source_health,
@@ -155,13 +156,34 @@ def ingest(dry_run: bool = typer.Option(False, "--dry-run", help="Fetch without 
 
     gh_cfg = sources_cfg.get("github_trending", {})
     if gh_cfg.get("enabled", False):
+        notable = list(gh_cfg.get("notable_repos", []))
+        if notable:
+            try:
+                rel_items = fetch_recent_repo_releases(
+                    notable,
+                    lookback_hours=max(settings.lookback_hours, 72),
+                    user_agent=settings.bot_user_agent,
+                    token=settings.github_token,
+                )
+                for item in rel_items:
+                    collected.setdefault(item.url_hash, item)
+                console.print(f"[green]OK[/green] GitHub Releases: {len(rel_items)} items")
+            except Exception as exc:
+                console.print(f"[red]FAIL[/red] GitHub Releases: {exc}")
         try:
+            snap_fn = (
+                (lambda repo_name, stars: record_github_star_snapshot(repo_name, stars))
+                if (not dry_run and settings.database_url)
+                else None
+            )
             items = fetch_trending_ai_repos(
                 list(gh_cfg.get("topics", [])),
                 min_stars=int(gh_cfg.get("min_stars", 100)),
+                min_star_delta=int(gh_cfg.get("min_star_delta", 5)),
                 limit=int(gh_cfg.get("limit", 15)),
                 user_agent=settings.bot_user_agent,
                 token=settings.github_token,
+                snapshot_delta_fn=snap_fn,
             )
             for item in items:
                 collected.setdefault(item.url_hash, item)
@@ -196,6 +218,14 @@ def enrich(limit: int = typer.Option(30, "--limit", help="Max recent articles to
             github_token=settings.github_token,
         )
         for art in artifacts:
+            d24: int | None = None
+            d7: int | None = None
+            if art.kind == "repo" and art.github_stars is not None and settings.database_url:
+                from newsletter.enrich.primary_sources import parse_github_repo
+
+                parsed = parse_github_repo(art.url)
+                if parsed:
+                    d24, d7 = record_github_star_snapshot(f"{parsed[0]}/{parsed[1]}", art.github_stars)
             upsert_artifact(
                 article_id=str(row["id"]),
                 thread_id=str(row["thread_id"]) if row.get("thread_id") else None,
@@ -205,6 +235,12 @@ def enrich(limit: int = typer.Option(30, "--limit", help="Max recent articles to
                 github_stars=art.github_stars,
                 hf_downloads=art.hf_downloads,
                 hf_likes=art.hf_likes,
+                license_spdx=art.license_spdx,
+                language=art.language,
+                latest_release_tag=art.latest_release_tag,
+                latest_release_at=art.latest_release_at,
+                stars_delta_24h=d24,
+                stars_delta_7d=d7,
             )
             enriched_count += 1
 

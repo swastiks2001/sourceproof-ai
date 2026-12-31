@@ -6,6 +6,8 @@ pipeline:
   max_items: 7
   min_items: 5
   per_source_cap: 3
+  per_category_cap: 3
+  repo_model_cap: 2
   min_categories: 3
   thread_threshold: 0.85
   thread_window_days: 30
@@ -20,10 +22,13 @@ pipeline:
 eval_thresholds:
   faithfulness_min: 4.0
   signal_honesty_min: 4.0
+  newsworthiness_min: 3.0
   default_metric_min: 3.0
   issue_overall_min: 3.5
   regression_tolerance: 0.1
   judge_calibration_within_1_min: 0.80
+  judge_calibration_kappa_min: 0.40
+  judge_calibration_min_items: 40
 
 source_health:
   degraded_after_failures: 3

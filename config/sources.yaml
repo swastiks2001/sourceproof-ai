@@ -94,4 +94,14 @@ github_trending:
     - "ai-agents"
     - "machine-learning"
   min_stars: 100
+  min_star_delta: 5
   limit: 15
+  notable_repos:
+    - "vllm-project/vllm"
+    - "huggingface/transformers"
+    - "ggml-org/llama.cpp"
+    - "langchain-ai/langchain"
+    - "sgl-project/sglang"
+    - "openai/openai-python"
+    - "anthropics/anthropic-sdk-python"
+    - "ollama/ollama"

@@ -45,21 +45,120 @@ def upsert_articles(articles: list[RawArticle], database_url: str | None = None)
 
 
 def fetch_recent_articles(
-    limit: int = 100, database_url: str | None = None
+    limit: int = 100,
+    database_url: str | None = None,
+    *,
+    lookback_hours: int | None = None,
+    per_source_limit: int | None = None,
+    exclude_used: bool = False,
 ) -> list[dict[str, Any]]:
-    """Fetch most recent articles from the database."""
+    """Fetch recent articles within `lookback_hours`, capped per source and excluding already-used items."""
+    conditions: list[str] = []
+    params: list[Any] = []
+    if lookback_hours is not None:
+        conditions.append("COALESCE(a.published_at, a.created_at) >= NOW() - make_interval(hours => %s)")
+        params.append(lookback_hours)
+    if exclude_used:
+        conditions.append("a.thread_id IS NULL")
+        conditions.append(
+            """NOT EXISTS (
+                SELECT 1
+                FROM newsletter_items ni
+                JOIN newsletters n ON n.id = ni.newsletter_id
+                WHERE ni.article_id = a.id AND n.status = 'sent'
+            )"""
+        )
+
+    where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    with get_connection(database_url) as conn, conn.cursor() as cur:
+        if per_source_limit is not None and per_source_limit > 0:
+            sql = f"""
+                WITH ranked AS (
+                    SELECT a.id, a.url, a.url_hash, a.title, a.source, a.author, a.published_at,
+                           a.summary_raw, a.content, a.category, a.relevance_score, a.impact_score, a.thread_id,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY a.source
+                               ORDER BY COALESCE(a.published_at, a.created_at) DESC
+                           ) AS rn
+                    FROM articles a
+                    {where_clause}
+                )
+                SELECT id, url, url_hash, title, source, author, published_at,
+                       summary_raw, content, category, relevance_score, impact_score, thread_id
+                FROM ranked
+                WHERE rn <= %s
+                ORDER BY COALESCE(published_at, NOW()) DESC
+                LIMIT %s
+            """
+            cur.execute(sql, (*params, per_source_limit, limit))
+        else:
+            sql = f"""
+                SELECT a.id, a.url, a.url_hash, a.title, a.source, a.author, a.published_at,
+                       a.summary_raw, a.content, a.category, a.relevance_score, a.impact_score, a.thread_id
+                FROM articles a
+                {where_clause}
+                ORDER BY COALESCE(a.published_at, a.created_at) DESC
+                LIMIT %s
+            """
+            cur.execute(sql, (*params, limit))
+        return list(cur.fetchall())
+
+
+def count_articles_in_window(
+    lookback_hours: int = 36,
+    database_url: str | None = None,
+) -> tuple[int, dict[str, int]]:
+    """Return `(total_ingested, per_source_counts)` inside `lookback_hours`."""
     with get_connection(database_url) as conn, conn.cursor() as cur:
         cur.execute(
             """
-                SELECT id, url, url_hash, title, source, author, published_at,
-                       summary_raw, content, category, relevance_score, thread_id
-                FROM articles
-                ORDER BY COALESCE(published_at, created_at) DESC
-                LIMIT %s
-                """,
-            (limit,),
+            SELECT source, COUNT(*)::int AS cnt
+            FROM articles
+            WHERE COALESCE(published_at, created_at) >= NOW() - make_interval(hours => %s)
+            GROUP BY source
+            ORDER BY cnt DESC, source ASC
+            """,
+            (lookback_hours,),
         )
-        return list(cur.fetchall())
+        rows = list(cur.fetchall())
+    per_source = {str(r["source"]): int(r["cnt"]) for r in rows}
+    return sum(per_source.values()), per_source
+
+
+def record_github_star_snapshot(
+    repo_full_name: str,
+    stars: int,
+    forks: int = 0,
+    database_url: str | None = None,
+) -> tuple[int | None, int | None]:
+    """Store a GitHub star snapshot and return `(delta_24h, delta_7d)` vs prior snapshots."""
+    with get_connection(database_url) as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT stars FROM github_star_snapshots
+            WHERE repo_full_name = %s AND measured_at <= NOW() - INTERVAL '20 hours'
+            ORDER BY measured_at DESC LIMIT 1
+            """,
+            (repo_full_name,),
+        )
+        row_24h = cur.fetchone()
+        cur.execute(
+            """
+            SELECT stars FROM github_star_snapshots
+            WHERE repo_full_name = %s AND measured_at <= NOW() - INTERVAL '6 days'
+            ORDER BY measured_at DESC LIMIT 1
+            """,
+            (repo_full_name,),
+        )
+        row_7d = cur.fetchone()
+        cur.execute(
+            "INSERT INTO github_star_snapshots (repo_full_name, stars, forks) VALUES (%s, %s, %s)",
+            (repo_full_name, stars, forks),
+        )
+        conn.commit()
+    d24 = (stars - int(row_24h["stars"])) if row_24h else None
+    d7 = (stars - int(row_7d["stars"])) if row_7d else None
+    return d24, d7
 
 
 def upsert_source_health(
@@ -124,6 +223,12 @@ def upsert_artifact(
     github_stars: int | None = None,
     hf_downloads: int | None = None,
     hf_likes: int | None = None,
+    license_spdx: str | None = None,
+    language: str | None = None,
+    latest_release_tag: str | None = None,
+    latest_release_at: str | None = None,
+    stars_delta_24h: int | None = None,
+    stars_delta_7d: int | None = None,
     database_url: str | None = None,
 ) -> None:
     """Insert or update a discovered primary-source artifact."""
@@ -131,16 +236,40 @@ def upsert_artifact(
         with conn.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO artifacts (thread_id, article_id, kind, url, verified, github_stars, hf_downloads, hf_likes, measured_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                INSERT INTO artifacts (
+                    thread_id, article_id, kind, url, verified, github_stars, hf_downloads, hf_likes,
+                    license, language, latest_release_tag, latest_release_at, stars_delta_24h, stars_delta_7d, measured_at
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
                 ON CONFLICT (article_id, url) DO UPDATE SET
                     verified = EXCLUDED.verified,
                     github_stars = COALESCE(EXCLUDED.github_stars, artifacts.github_stars),
                     hf_downloads = COALESCE(EXCLUDED.hf_downloads, artifacts.hf_downloads),
                     hf_likes = COALESCE(EXCLUDED.hf_likes, artifacts.hf_likes),
+                    license = COALESCE(EXCLUDED.license, artifacts.license),
+                    language = COALESCE(EXCLUDED.language, artifacts.language),
+                    latest_release_tag = COALESCE(EXCLUDED.latest_release_tag, artifacts.latest_release_tag),
+                    latest_release_at = COALESCE(EXCLUDED.latest_release_at, artifacts.latest_release_at),
+                    stars_delta_24h = COALESCE(EXCLUDED.stars_delta_24h, artifacts.stars_delta_24h),
+                    stars_delta_7d = COALESCE(EXCLUDED.stars_delta_7d, artifacts.stars_delta_7d),
                     measured_at = NOW()
                 """,
-                (thread_id, article_id, kind, url, verified, github_stars, hf_downloads, hf_likes),
+                (
+                    thread_id,
+                    article_id,
+                    kind,
+                    url,
+                    verified,
+                    github_stars,
+                    hf_downloads,
+                    hf_likes,
+                    license_spdx,
+                    language,
+                    latest_release_tag,
+                    latest_release_at,
+                    stars_delta_24h,
+                    stars_delta_7d,
+                ),
             )
         conn.commit()
 
@@ -266,7 +395,12 @@ def fetch_thread_events(thread_id: str, database_url: str | None = None) -> list
 def fetch_artifacts_for_article(article_id: str, database_url: str | None = None) -> list[dict[str, Any]]:
     with get_connection(database_url) as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT kind, url, verified, github_stars, hf_downloads, hf_likes FROM artifacts WHERE article_id = %s",
+            """
+            SELECT kind, url, verified, github_stars, hf_downloads, hf_likes,
+                   license, language, latest_release_tag, latest_release_at, stars_delta_24h, stars_delta_7d
+            FROM artifacts
+            WHERE article_id = %s
+            """,
             (article_id,),
         )
         return [dict(r) for r in cur.fetchall()]

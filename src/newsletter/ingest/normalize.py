@@ -67,5 +67,7 @@ class RawArticle:
         self.url = normalize_url(self.url)
         self.url_hash = url_hash(self.url)
         self.title = " ".join(self.title.split())
-        if self.published_at and self.published_at.tzinfo is None:
+        if self.published_at is None:
+            self.published_at = datetime.now(UTC)
+        elif self.published_at.tzinfo is None:
             self.published_at = self.published_at.replace(tzinfo=UTC)

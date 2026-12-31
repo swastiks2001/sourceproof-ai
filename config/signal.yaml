@@ -28,14 +28,38 @@ primary_domains:
   - "openai.com"
   - "anthropic.com"
   - "deepmind.google"
+  - "blog.google"
   - "ai.google.dev"
   - "ai.meta.com"
+  - "mistral.ai"
+  - "nvidia.com"
+  - "blogs.nvidia.com"
   - "blogs.microsoft.com"
+  - "microsoft.com"
   - "research.google"
   - "pytorch.org"
   - "docs.vllm.ai"
   - "paperswithcode.com"
   - "zenodo.org"
+
+# Impact Score (0-100) measures news significance & momentum separately from Signal Score (verifiability).
+impact:
+  weights:
+    source_authority: 35     # Lab/official blog & major research > secondary press > raw repo listing
+    corroboration: 25        # Distinct outlets covering the same thread
+    velocity: 25             # GitHub 24h/7d star delta or HF downloads/likes momentum
+    recency: 15              # Freshness inside the lookback window
+  corroboration_cap_sources: 4
+  velocity_star_delta_cap: 500
+  velocity_hf_likes_cap: 200
+  source_authority_scores:
+    lab: 1.0
+    research: 0.9
+    news: 0.8
+    hn: 0.75
+    release: 0.85
+    repo: 0.45
+    model: 0.50
 
 hindsight:
   horizons_days: [7, 30]

@@ -8,7 +8,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from newsletter.config import get_settings, load_personas_config, load_signal_config
+from newsletter.config import (
+    get_settings,
+    load_personas_config,
+    load_signal_config,
+    load_thresholds_config,
+)
 from newsletter.deliver.smtp_sender import SMTPSender, send_to_subscribers
 from newsletter.deliver.variants import build_all_persona_variants
 from newsletter.enrich.primary_sources import is_primary_source
@@ -39,9 +44,10 @@ from newsletter.rag.novelty import check_article_novelty
 from newsletter.render.render import estimate_reading_minutes, render_daily_issue
 from newsletter.render.site import write_issue_json
 from newsletter.signal.evidence import extract_signal_evidence_batch
-from newsletter.signal.score import compute_signal_score
+from newsletter.signal.score import classify_source_type, compute_impact_score, compute_signal_score
 from newsletter.store.repositories import (
     attach_article_to_thread,
+    count_articles_in_window,
     create_thread_with_article,
     fetch_active_subscribers_for_edition,
     fetch_already_sent_ids,
@@ -95,15 +101,94 @@ def pre_filter_candidates(
     primary_domains: list[str],
     *,
     limit: int = 20,
+    max_repo_model: int = 4,
 ) -> list[dict[str, Any]]:
-    """Deterministic Python triage (0 LLM calls) picking the highest-value candidates before ranking."""
-    def _heuristic(art: dict[str, Any]) -> tuple[int, int]:
-        url = str(art.get("url", ""))
-        primary_bonus = 2 if is_primary_source(url, primary_domains) else 0
-        summary_len = len(str(art.get("summary_raw", "")))
-        return (primary_bonus, summary_len)
+    """Balanced deterministic triage (0 LLM calls): NO flat github bonus, round-robin by source type."""
+    _ = primary_domains  # intentionally no flat github.com domain bonus
+    bucket_order = ("lab", "research", "news", "hn", "release", "repo", "model")
+    buckets: dict[str, list[dict[str, Any]]] = {k: [] for k in bucket_order}
 
-    return sorted(articles, key=_heuristic, reverse=True)[:limit]
+    for art in articles:
+        stype = classify_source_type(str(art.get("source", "")), str(art.get("url", "")))
+        buckets.setdefault(stype, []).append(art)
+
+    def _recency_key(a: dict[str, Any]) -> tuple[str, int]:
+        pub = str(a.get("published_at") or a.get("created_at") or "")
+        return (pub, len(str(a.get("summary_raw", ""))))
+
+    for k in buckets:
+        buckets[k].sort(key=_recency_key, reverse=True)
+
+    selected: list[dict[str, Any]] = []
+    repo_model_used = 0
+    while len(selected) < limit:
+        added_any = False
+        for k in bucket_order:
+            if not buckets.get(k) or len(selected) >= limit:
+                continue
+            if k in ("repo", "model") and repo_model_used >= max_repo_model:
+                continue
+            selected.append(buckets[k].pop(0))
+            if k in ("repo", "model"):
+                repo_model_used += 1
+            added_any = True
+        if not added_any:
+            break
+    return selected
+
+
+def select_diverse_top_items(
+    candidates: list[dict[str, Any]],
+    *,
+    max_items: int = 7,
+    per_category_cap: int = 3,
+    repo_model_cap: int = 2,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Select top items ranked by Impact Score with category/repo caps & >=1 lab item when available."""
+    ranked = sorted(
+        candidates,
+        key=lambda a: (int(a.get("impact_score", 0)), int(a.get("relevance_score", 0))),
+        reverse=True,
+    )
+    selected: list[dict[str, Any]] = []
+    selected_ids: set[str] = set()
+    cat_counts: dict[str, int] = {}
+    repo_model_count = 0
+
+    def _aid(a: dict[str, Any]) -> str:
+        return str(a.get("id") or a.get("article_id") or a.get("url") or "")
+
+    def _try_add(art: dict[str, Any]) -> bool:
+        nonlocal repo_model_count
+        aid = _aid(art)
+        if aid in selected_ids:
+            return False
+        cat = str(art.get("category") or "Models & Tools")
+        if cat_counts.get(cat, 0) >= per_category_cap:
+            return False
+        stype = classify_source_type(str(art.get("source", "")), str(art.get("url", "")))
+        if stype in ("repo", "model") and repo_model_count >= repo_model_cap:
+            return False
+        selected.append(art)
+        selected_ids.add(aid)
+        cat_counts[cat] = cat_counts.get(cat, 0) + 1
+        if stype in ("repo", "model"):
+            repo_model_count += 1
+        return True
+
+    # Guarantee at least 1 lab/official-blog item when available.
+    for art in ranked:
+        if classify_source_type(str(art.get("source", "")), str(art.get("url", ""))) == "lab":
+            _try_add(art)
+            break
+
+    for art in ranked:
+        if len(selected) >= max_items:
+            break
+        _try_add(art)
+
+    backups = [a for a in ranked if _aid(a) not in selected_ids]
+    return selected, backups
 
 
 def run_daily_pipeline(
@@ -114,6 +199,9 @@ def run_daily_pipeline(
     issue_date: str | None = None,
     client: LLMClient | None = None,
     persist: bool = False,
+    stories_considered: int | None = None,
+    per_source_counts: dict[str, int] | None = None,
+    backup_pool: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Execute batched write -> lenses -> edit -> eval/heal -> render -> persist -> optional send."""
     settings = client.settings if client is not None else get_settings()
@@ -187,11 +275,12 @@ def run_daily_pipeline(
         "items": drafted,
     }
 
-    # 4. Eval + auto-heal using the real `reviser` role
+    # 4. Eval + auto-heal using the real `reviser` role and remaining candidates as backup_pool
     outcome = heal_issue(
         issue,
         judge_fn=lambda batch: judge_items_batch(batch, client=llm, use_judge_2=bool(settings.groq_api_key)),
         revise_fn=lambda it, reason: _revise_with_reviser(it, reason, llm),
+        backup_pool=backup_pool,
         min_items=settings.min_items,
         max_iterations=settings.heal_max_iterations,
     )
@@ -209,10 +298,12 @@ def run_daily_pipeline(
 
     models_map = router.active_model_map()
     prompts_map = get_active_versions(settings.prompts_dir)
+    considered_total = stories_considered if stories_considered is not None else len(items)
     card = build_scorecard_data(
         issue_date=date_str,
         product_name=settings.product_name,
-        stories_considered=len(items),
+        stories_considered=considered_total,
+        per_source_counts=per_source_counts,
         outcome=outcome,
         models=models_map,
         prompt_versions=prompts_map,
@@ -344,15 +435,26 @@ def run_daily_from_db(
     """Full real daily pipeline starting from recent Postgres articles."""
     settings = get_settings()
     signal_cfg = load_signal_config(settings.config_dir)
+    thresholds_cfg = load_thresholds_config(settings.config_dir)
+    pipe_cfg = thresholds_cfg.get("pipeline", {})
     primary_domains = list(signal_cfg.get("primary_domains", []))
+    per_source_cap = int(pipe_cfg.get("per_source_cap", 3))
+    per_category_cap = int(pipe_cfg.get("per_category_cap", 3))
+    repo_model_cap = int(pipe_cfg.get("repo_model_cap", 2))
     date_str = datetime.now(UTC).strftime("%Y-%m-%d")
     llm = client or LLMClient(settings=settings)
     emb_client = embedder or build_google_embedder(settings, task_type="retrieval_document")
     robots = RobotsChecker(settings.bot_user_agent)
 
-    articles = fetch_recent_articles(limit=limit)
+    total_in_window, per_source_counts = count_articles_in_window(lookback_hours=settings.lookback_hours)
+    articles = fetch_recent_articles(
+        limit=limit,
+        lookback_hours=settings.lookback_hours,
+        per_source_limit=max(per_source_cap, 4),
+        exclude_used=True,
+    )
     if not articles:
-        raise RuntimeError("No articles found in Postgres. Run `newsletter ingest` first.")
+        raise RuntimeError("No unused recent articles found in Postgres within lookback window. Run `newsletter ingest` first.")
 
     # 1. Full-text extract (respecting robots.txt) + prepare embedding inputs
     for art in articles:
@@ -428,7 +530,7 @@ def run_daily_from_db(
             art["source_count"] = 1
             novel_candidates.append(art)
 
-    # 3. Deterministic pre-filter (0 LLM calls) -> 1 single compact ranking call
+    # 3. Balanced deterministic pre-filter (0 LLM calls) -> 1 compact ranking call -> split Impact/Signal
     novel_candidates = pre_filter_candidates(novel_candidates, primary_domains, limit=20)
     ranked_map: dict[str, tuple[int, str]] = {}
     if novel_candidates:
@@ -437,19 +539,39 @@ def run_daily_from_db(
             ranked_map[r.article_id] = (r.relevance_score, r.category)
 
     for art in novel_candidates:
-        score, cat = ranked_map.get(str(art["id"]), (5, "Models & Tools"))
+        aid = str(art["id"])
+        score, cat = ranked_map.get(aid, (5, "Models & Tools"))
         art["relevance_score"] = score
         art["category"] = cat
+        arts = fetch_artifacts_for_article(aid)
+        art["artifacts"] = arts
+        max_star_delta = max(
+            (int(a.get("stars_delta_7d") or a.get("stars_delta_24h") or 0) for a in arts),
+            default=0,
+        )
+        max_hf_likes = max((int(a.get("hf_likes") or 0) for a in arts), default=0)
+        art["impact_score"] = compute_impact_score(
+            source=str(art.get("source", "")),
+            url=str(art.get("url", "")),
+            distinct_sources=int(art.get("source_count", 1)),
+            stars_delta=max_star_delta,
+            hf_likes=max_hf_likes,
+            published_at=art.get("published_at"),
+            lookback_hours=settings.lookback_hours,
+            signal_cfg=signal_cfg,
+        )
 
-    top_items = sorted(novel_candidates, key=lambda a: int(a.get("relevance_score", 0)), reverse=True)[: settings.max_items]
+    top_items, backup_candidates = select_diverse_top_items(
+        novel_candidates,
+        max_items=settings.max_items,
+        per_category_cap=per_category_cap,
+        repo_model_cap=repo_model_cap,
+    )
 
     # 4. Batched claim/evidence extraction (1 call for ALL top items instead of 7-10!)
-    artifacts_by_id: dict[str, list[dict[str, Any]]] = {}
-    for art in top_items:
-        aid = str(art["id"])
-        arts = fetch_artifacts_for_article(aid)
-        artifacts_by_id[aid] = arts
-        art["artifacts"] = arts
+    artifacts_by_id: dict[str, list[dict[str, Any]]] = {
+        str(art["id"]): list(art.get("artifacts", [])) for art in top_items
+    }
 
     ev_map: dict[str, Any] = {}
     if top_items:
@@ -499,4 +621,7 @@ def run_daily_from_db(
         issue_date=date_str,
         client=llm,
         persist=True,
+        stories_considered=total_in_window or len(articles),
+        per_source_counts=per_source_counts,
+        backup_pool=backup_candidates,
     )

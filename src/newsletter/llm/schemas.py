@@ -192,6 +192,8 @@ class JudgeItemScore(BaseModel):
     faithfulness: int = Field(ge=1, le=5)
     signal_honesty_reasoning: str
     signal_honesty: int = Field(ge=1, le=5)
+    newsworthiness_reasoning: str = ""
+    newsworthiness: int = Field(default=3, ge=1, le=5)
     relevance: int = Field(ge=1, le=5)
     clarity: int = Field(ge=1, le=5)
     insight: int = Field(ge=1, le=5)
