@@ -16,6 +16,8 @@ from newsletter.llm.schemas import (
     JudgeItemScore,
     LensBatchOutput,
     RoleLensSet,
+    WrittenBatchEntry,
+    WrittenBatchOutput,
     WrittenItem,
 )
 from newsletter.pipeline import run_daily_pipeline
@@ -77,6 +79,18 @@ def test_full_pipeline_runs_end_to_end_on_fixtures(tmp_path: Path) -> None:
             self.schema = schema
 
         def invoke(self, _messages: Any) -> BaseModel:
+            if self.schema is WrittenBatchOutput:
+                return WrittenBatchOutput(
+                    items=[
+                        WrittenBatchEntry(
+                            article_id="a1",
+                            title="Open Weights Release",
+                            blurb=blurb,
+                            try_it="Try it: clone repo.",
+                            receipt_urls=["https://github.com/org/repo"],
+                        )
+                    ]
+                )
             if self.schema is WrittenItem:
                 return WrittenItem(
                     title="Open Weights Release",

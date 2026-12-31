@@ -1,9 +1,8 @@
-# Role-to-model routing configuration.
+# Role-to-model routing + per-model call caps & RPM pacing (verified against 2026 free-tier limits).
 # Code asks the router for a ROLE, never a model name.
-# Run `newsletter models check` to verify active model IDs on your API key.
 
 defaults:
-  max_retries: 3
+  max_retries: 2
   timeout_seconds: 60
 
 roles:
@@ -13,9 +12,11 @@ roles:
     temperature: 0.1
     thinking_budget: null
     max_output_tokens: 4096
+    max_calls_per_run: 20
+    min_interval_seconds: 0.0
     fallback_role: judge
     enabled: true
-    description: "High-volume scoring, classification, and batch triage (thinking_budget omitted: 3.5-flash-lite rejects 0)."
+    description: "High-volume triage, ranking, batched extraction & lenses (~500 free RPD)."
 
   extractor:
     provider: google
@@ -23,19 +24,23 @@ roles:
     temperature: 0.0
     thinking_budget: null
     max_output_tokens: 4096
+    max_calls_per_run: 20
+    min_interval_seconds: 0.0
     fallback_role: judge
     enabled: true
-    description: "Novelty, claim, promise, and signal evidence extraction (thinking_budget omitted: 3.5-flash-lite rejects 0)."
+    description: "Batched novelty, claims, promises & signal evidence extraction (~500 free RPD)."
 
   writer:
     provider: google
     model: gemini-3.8-flash
     temperature: 0.3
     thinking_budget: null
-    max_output_tokens: 4096
+    max_output_tokens: 6144
+    max_calls_per_run: 4
+    min_interval_seconds: 12.0
     fallback_role: judge
     enabled: true
-    description: "Blurbs, role lenses, and editor copy (falls back to gemini-3.6-flash if 20 RPD cap hit)."
+    description: "Batched blurbs & editor copy (20 free RPD; capped at 4/run, paced for 5 RPM)."
 
   reviser:
     provider: google
@@ -43,19 +48,23 @@ roles:
     temperature: 0.2
     thinking_budget: null
     max_output_tokens: 4096
+    max_calls_per_run: 4
+    min_interval_seconds: 12.0
     fallback_role: ranker
     enabled: true
-    description: "Fixes items that failed Gate 1 or Gate 2."
+    description: "Batched revision of failing items (20 free RPD; capped at 4/run)."
 
   judge:
     provider: google
     model: gemini-3.6-flash
     temperature: 0.0
     thinking_budget: null
-    max_output_tokens: 4096
+    max_output_tokens: 6144
+    max_calls_per_run: 4
+    min_interval_seconds: 12.0
     fallback_role: ranker
     enabled: true
-    description: "Primary LLM-as-a-judge (free-tier Flash; distinct model version from writer)."
+    description: "Single-pass batched LLM-as-a-judge (20 free RPD; capped at 4/run)."
 
   judge_2:
     provider: groq
@@ -63,6 +72,8 @@ roles:
     temperature: 0.0
     thinking_budget: null
     max_output_tokens: 4096
+    max_calls_per_run: 4
+    min_interval_seconds: 2.0
     fallback_role: null
     enabled: true
     optional: true
@@ -74,9 +85,11 @@ roles:
     temperature: 0.2
     thinking_budget: null
     max_output_tokens: 8192
+    max_calls_per_run: 2
+    min_interval_seconds: 12.0
     fallback_role: ranker
     enabled: true
-    description: "Weekly self-improvement agent (free-tier long context)."
+    description: "Weekly self-improvement agent (long context)."
 
   illustrator:
     provider: google
@@ -84,6 +97,8 @@ roles:
     temperature: 0.4
     thinking_budget: null
     max_output_tokens: 1024
+    max_calls_per_run: 1
+    min_interval_seconds: 0.0
     fallback_role: null
     enabled: false
     optional: true
