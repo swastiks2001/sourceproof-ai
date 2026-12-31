@@ -76,3 +76,13 @@ def test_llm_client_enforces_call_budget() -> None:
     with pytest.raises(BudgetExceededError):
         client.invoke_structured("ranker", "sys", "usr", DummyOutput)
     assert client.tracker.should_skip_optional("lens", core_reserve=1)
+
+
+def test_daily_quota_error_is_not_retried() -> None:
+    from newsletter.llm.client import _is_retryable_error
+
+    daily_err = RuntimeError(
+        "429 RESOURCE_EXHAUSTED: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, requests per day"
+    )
+    assert _is_retryable_error(daily_err) is False
+    assert _is_retryable_error(RuntimeError("503 Service Unavailable")) is True
