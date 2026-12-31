@@ -71,8 +71,13 @@ def compute_calibration(
     judge_scores: list[float],
     *,
     within_1_threshold: float = 0.80,
+    kappa_threshold: float = 0.40,
+    min_items: int = 40,
 ) -> CalibrationReport:
-    """Compute exact match, within-1 accuracy, and Spearman correlation."""
+    """Compute exact match, within-1, Spearman, and Cohen's kappa.
+
+    Trusted ONLY when n >= min_items (40), within_1 >= 0.80, AND kappa >= 0.40.
+    """
     n = min(len(human_scores), len(judge_scores))
     if n == 0:
         return CalibrationReport(
@@ -84,13 +89,14 @@ def compute_calibration(
     within1 = sum(1 for a, b in zip(hs, js, strict=True) if abs(a - b) <= 1.0) / n
     rho = spearman_correlation(hs, js)
     kappa = cohens_kappa(hs, js)
+    trusted = (n >= min_items) and (within1 >= within_1_threshold) and (kappa >= kappa_threshold)
     return CalibrationReport(
         count=n,
         exact_match=round(exact, 4),
         within_1=round(within1, 4),
         spearman=rho,
         cohens_kappa=kappa,
-        trusted=(within1 >= within_1_threshold),
+        trusted=trusted,
     )
 
 

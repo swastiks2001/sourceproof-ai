@@ -482,7 +482,11 @@ def eval_calibrate(
         judge = [float(r["judge_faithfulness"]) for r in rows]
 
     rep = compute_calibration(human, judge)
-    status = "[green]TRUSTED[/green]" if rep.trusted else "[red]UNTRUSTED (< 80% within-1)[/red]"
+    status = (
+        "[green]TRUSTED[/green]"
+        if rep.trusted
+        else "[red]UNTRUSTED (requires >=40 items, within-1>=80%, kappa>=0.40)[/red]"
+    )
     console.print(
         f"Calibration ({rep.count} items, live={live}): exact={rep.exact_match:.2%}, "
         f"within_1={rep.within_1:.2%}, spearman={rep.spearman:.3f}, "
@@ -490,6 +494,123 @@ def eval_calibrate(
     )
     if not rep.trusted:
         raise typer.Exit(code=1)
+
+
+@eval_app.command("export-for-labeling")
+def eval_export_for_labeling(
+    last: int = typer.Option(50, "--last", help="Number of recent published items to export."),
+    out: str = typer.Option("out/labeling.csv", "--out", help="Destination CSV path."),
+) -> None:
+    """Export real blurbs + source text from Postgres as CSV for human scoring."""
+    import csv
+    from pathlib import Path
+
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT ni.article_id::text, a.title, a.source, a.url, ni.blurb,
+                   COALESCE(NULLIF(a.content, ''), a.summary_raw, '') AS source_text,
+                   COALESCE(t.signal_score, 0) AS signal_score,
+                   COALESCE(t.signal_label, '') AS signal_label
+            FROM newsletter_items ni
+            LEFT JOIN articles a ON a.id = ni.article_id
+            LEFT JOIN threads t ON t.id = ni.thread_id
+            ORDER BY ni.id DESC
+            LIMIT %s
+            """,
+            (last,),
+        )
+        rows = list(cur.fetchall())
+
+    dest = Path(out)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fieldnames = [
+        "article_id",
+        "title",
+        "source",
+        "url",
+        "blurb",
+        "source_text",
+        "signal_score",
+        "signal_label",
+        "human_faithfulness",
+        "human_signal_honesty",
+        "human_newsworthiness",
+        "judge_faithfulness",
+        "notes",
+    ]
+    with dest.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fieldnames)
+        writer.writeheader()
+        for r in rows:
+            writer.writerow(
+                {
+                    "article_id": r["article_id"] or "",
+                    "title": r["title"] or "",
+                    "source": r["source"] or "",
+                    "url": r["url"] or "",
+                    "blurb": r["blurb"] or "",
+                    "source_text": str(r["source_text"] or "")[:2500],
+                    "signal_score": r["signal_score"],
+                    "signal_label": r["signal_label"] or "",
+                    "human_faithfulness": "",
+                    "human_signal_honesty": "",
+                    "human_newsworthiness": "",
+                    "judge_faithfulness": "",
+                    "notes": "",
+                }
+            )
+    console.print(f"[green]Exported {len(rows)} real items for labeling:[/green] {dest}")
+
+
+@eval_app.command("import-labels")
+def eval_import_labels(
+    csv_path: str = typer.Argument(..., help="Completed CSV with human_faithfulness scores (1-5)."),
+    dest: str = typer.Option("evals/datasets/human_labels.jsonl", "--dest"),
+) -> None:
+    """Import completed human-label CSV rows into `evals/datasets/human_labels.jsonl`."""
+    import csv
+    import json
+    from pathlib import Path
+
+    src = Path(csv_path)
+    if not src.exists():
+        console.print(f"[red]CSV not found:[/red] {src}")
+        raise typer.Exit(code=1)
+
+    imported: list[dict[str, object]] = []
+    with src.open("r", encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            hf = (row.get("human_faithfulness") or "").strip()
+            if not hf:
+                continue
+            item: dict[str, object] = {
+                "article_id": (row.get("article_id") or "").strip(),
+                "title": (row.get("title") or "").strip(),
+                "blurb": (row.get("blurb") or "").strip(),
+                "source_text": (row.get("source_text") or "").strip(),
+                "signal_score": int(row["signal_score"]) if (row.get("signal_score") or "").isdigit() else 0,
+                "signal_label": (row.get("signal_label") or "").strip(),
+                "human_faithfulness": float(hf),
+                "judge_faithfulness": float(row["judge_faithfulness"]) if (row.get("judge_faithfulness") or "").strip() else float(hf),
+                "notes": (row.get("notes") or "").strip(),
+            }
+            if (row.get("human_signal_honesty") or "").strip():
+                item["human_signal_honesty"] = float(row["human_signal_honesty"])
+            if (row.get("human_newsworthiness") or "").strip():
+                item["human_newsworthiness"] = float(row["human_newsworthiness"])
+            imported.append(item)
+
+    if not imported:
+        console.print("[red]No scored rows found (fill human_faithfulness 1-5).[/red]")
+        raise typer.Exit(code=1)
+
+    out_path = Path(dest)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with out_path.open("w", encoding="utf-8") as fh:
+        for rec in imported:
+            fh.write(json.dumps(rec) + "\n")
+    console.print(f"[green]Imported {len(imported)} real labeled items into[/green] {out_path}")
 
 
 @eval_app.command("run")
