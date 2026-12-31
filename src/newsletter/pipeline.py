@@ -99,7 +99,7 @@ def run_daily_pipeline(
     persist: bool = False,
 ) -> dict[str, Any]:
     """Execute write -> lenses -> edit -> eval/heal -> render -> persist -> optional send."""
-    settings = get_settings()
+    settings = client.settings if client is not None else get_settings()
     date_str = issue_date or datetime.now(UTC).strftime("%Y-%m-%d")
     llm = client or LLMClient(settings=settings)
     router = ModelRouter.from_yaml(settings.config_dir)
