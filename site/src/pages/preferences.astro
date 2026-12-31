@@ -2,10 +2,12 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { ROLE_EDITIONS } from "../data/site-data";
 const tags = ["python", "vllm", "pytorch", "langchain", "rag", "evals", "agents"];
+const supabaseUrl = import.meta.env.PUBLIC_SUPABASE_URL || "";
+const supabaseAnon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY || "";
+const fnUrl = import.meta.env.PUBLIC_SUBSCRIBE_FN_URL || "";
 ---
 <BaseLayout title="Preferences">
   <section class="container">
-    <!-- Shown when token is missing or invalid (friendly magic-link recovery, never a raw error) -->
     <div class="card form-card" id="prefs-magic" style="display:none;">
       <div class="mono muted">SUBSCRIBER PREFERENCES</div>
       <h1 style="margin:8px 0;">Need a fresh preferences link?</h1>
@@ -17,21 +19,20 @@ const tags = ["python", "vllm", "pytorch", "langchain", "rag", "evals", "agents"
         </div>
         <button class="btn btn-primary" type="submit">Send fresh link &rarr;</button>
       </form>
-      <div id="magic-toast" class="toast" role="status">If that email is subscribed, we sent a fresh link to your inbox.</div>
+      <div id="magic-toast" class="toast" role="status"></div>
     </div>
 
-    <!-- Shown when a valid token query param (?t=...) is present -->
     <div class="card form-card" id="prefs-panel" style="max-width:680px;display:none;">
       <div class="mono muted">PREFERENCES</div>
       <h1 style="margin:8px 0 4px;">Manage your edition</h1>
-      <p class="muted" style="margin-top:0;">Managing preferences for <strong id="masked-email">a***@gmail.com</strong></p>
+      <p class="muted" style="margin-top:0;">Managing preferences for <strong id="masked-email">loading…</strong></p>
 
       <div class="field">
         <label>Role lens</label>
         <div class="role-grid">
-          {ROLE_EDITIONS.map((r, i) => (
+          {ROLE_EDITIONS.map((r) => (
             <label class="role-option">
-              <input type="radio" name="persona" value={r.key} checked={i === 0} />
+              <input type="radio" name="persona" value={r.key} />
               <span><strong>{r.name}</strong><br/><small class="muted">{r.example}</small></span>
             </label>
           ))}
@@ -65,39 +66,121 @@ const tags = ["python", "vllm", "pytorch", "langchain", "rag", "evals", "agents"
       </div>
 
       <div class="field">
-        <label for="pref-pause">Pause emails</label>
+        <label for="pref-pause">Pause status</label>
         <select id="pref-pause">
-          <option value="">Active (do not pause)</option>
+          <option value="keep">Keep current status</option>
+          <option value="resume">Resume emails now</option>
           <option value="30">Pause 30 days</option>
           <option value="60">Pause 60 days</option>
           <option value="90">Pause 90 days</option>
         </select>
+        <small id="pause-status" class="muted"></small>
       </div>
 
       <button id="save-prefs" class="btn btn-primary" type="button">Save preferences</button>
-      <div id="prefs-toast" class="toast" role="status">Preferences saved.</div>
+      <div id="prefs-toast" class="toast" role="status"></div>
     </div>
   </section>
 
-  <script is:inline>
+  <script is:inline define:vars={{ supabaseUrl, supabaseAnon, fnUrl }}>
     const qs = new URLSearchParams(window.location.search);
-    const token = qs.get("t") || qs.get("token");
-    if (token && token.length >= 16) {
-      document.getElementById("prefs-panel").style.display = "block";
-    } else {
-      document.getElementById("prefs-magic").style.display = "block";
+    const token = qs.get("t") || "";
+    const showToast = (id, text, isErr = false) => {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.style.background = isErr ? "#FEE2E2" : "";
+      el.style.color = isErr ? "#7F1D1D" : "";
+      el.classList.add("show");
+    };
+
+    async function callRpc(name, args) {
+      if (!supabaseUrl || !supabaseAnon) throw new Error("Preferences backend is not configured yet.");
+      const resp = await fetch(`${supabaseUrl}/rest/v1/rpc/${name}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: supabaseAnon,
+          Authorization: `Bearer ${supabaseAnon}`,
+        },
+        body: JSON.stringify(args),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.message || data.error || `RPC error (${resp.status})`);
+      return data;
     }
+
+    (async () => {
+      if (!token) {
+        document.getElementById("prefs-magic").style.display = "block";
+        return;
+      }
+      if (!supabaseUrl || !supabaseAnon) {
+        document.getElementById("prefs-magic").style.display = "block";
+        showToast("magic-toast", "Preferences backend is not configured yet (missing PUBLIC_SUPABASE_URL / ANON_KEY).", true);
+        return;
+      }
+      try {
+        const res = await callRpc("get_preferences_by_token", { p_token: token });
+        if (!res.ok) {
+          document.getElementById("prefs-magic").style.display = "block";
+          showToast("magic-toast", "That link is invalid or expired. Request a fresh one below.", true);
+          return;
+        }
+        document.getElementById("prefs-panel").style.display = "block";
+        document.getElementById("masked-email").textContent = res.masked_email;
+        const radio = document.querySelector(`input[name="persona"][value="${res.persona}"]`);
+        if (radio) radio.checked = true;
+        document.getElementById("pref-freq").value = res.frequency || "daily";
+        document.getElementById("pref-format").value = res.format || "full";
+        if (res.paused_until) {
+          document.getElementById("pause-status").textContent = `Currently paused until ${new Date(res.paused_until).toDateString()}. Saving keeps this pause unless you choose "Resume emails now".`;
+        }
+        const selected = new Set(res.stack_tags || []);
+        document.querySelectorAll(".chip-toggle").forEach((b) => {
+          b.setAttribute("aria-pressed", String(selected.has(b.dataset.tag)));
+        });
+      } catch (err) {
+        document.getElementById("prefs-magic").style.display = "block";
+        showToast("magic-toast", err.message, true);
+      }
+    })();
+
     document.querySelectorAll(".chip-toggle").forEach((b) => {
       b.addEventListener("click", () => {
         b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
       });
     });
-    document.getElementById("save-prefs").addEventListener("click", () => {
-      document.getElementById("prefs-toast").classList.add("show");
+
+    document.getElementById("save-prefs").addEventListener("click", async () => {
+      const persona = document.querySelector('input[name="persona"]:checked')?.value || "engineer";
+      const stack = Array.from(document.querySelectorAll('.chip-toggle[aria-pressed="true"]')).map((b) => b.dataset.tag);
+      const pauseChoice = document.getElementById("pref-pause").value;
+      const pauseAction = pauseChoice === "resume" ? "resume" : "keep";
+      const pauseDays = ["30", "60", "90"].includes(pauseChoice) ? parseInt(pauseChoice, 10) : null;
+      try {
+        const res = await callRpc("update_preferences_v2", {
+          p_token: token,
+          p_persona: persona,
+          p_stack_tags: stack,
+          p_frequency: document.getElementById("pref-freq").value,
+          p_format: document.getElementById("pref-format").value,
+          p_pause_days: pauseDays,
+          p_pause_action: pauseAction,
+        });
+        if (!res.ok) throw new Error(res.error || "Unable to save preferences.");
+        showToast("prefs-toast", "Preferences saved.");
+      } catch (err) {
+        showToast("prefs-toast", err.message, true);
+      }
     });
-    document.getElementById("magic-form").addEventListener("submit", (e) => {
+
+    document.getElementById("magic-form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      document.getElementById("magic-toast").classList.add("show");
+      if (!fnUrl) {
+        showToast("magic-toast", "Magic-link service is not configured yet (PUBLIC_SUBSCRIBE_FN_URL missing).", true);
+        return;
+      }
+      showToast("magic-toast", "Complete the verification challenge on /subscribe/ to request a fresh link.");
     });
   </script>
 </BaseLayout>

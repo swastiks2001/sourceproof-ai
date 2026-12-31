@@ -11,13 +11,19 @@ from newsletter.deliver.base import EmailPayload, EmailSender
 
 
 def build_mime_message(payload: EmailPayload) -> EmailMessage:
-    """Construct a multipart/alternative email with List-Unsubscribe header."""
+    """Construct a multipart/alternative email with RFC 8058 List-Unsubscribe + mailto headers."""
     msg = EmailMessage()
     msg["Subject"] = payload.subject
     msg["From"] = payload.from_email
     msg["To"] = payload.to_email
+    unsub_parts: list[str] = []
     if payload.unsubscribe_url:
-        msg["List-Unsubscribe"] = f"<{payload.unsubscribe_url}>"
+        unsub_parts.append(f"<{payload.unsubscribe_url}>")
+    if payload.unsubscribe_mailto:
+        unsub_parts.append(f"<mailto:{payload.unsubscribe_mailto}?subject=Unsubscribe>")
+    if unsub_parts:
+        msg["List-Unsubscribe"] = ", ".join(unsub_parts)
+    if payload.unsubscribe_url:
         msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     msg.set_content(payload.text_body)
     msg.add_alternative(payload.html_body, subtype="html")
@@ -54,6 +60,8 @@ def send_to_subscribers(
     daily_limit: int = 100,
     send_enabled: bool = False,
     site_base_url: str = "",
+    edge_unsubscribe_base_url: str = "",
+    unsubscribe_mailto: str = "",
 ) -> list[dict[str, str]]:
     """Send persona-matched variants idempotently, returning `send_log` records."""
     sent_set = already_sent_ids or set()
@@ -71,8 +79,13 @@ def send_to_subscribers(
 
         persona = str(sub.get("persona") or "default")
         subject, html_body, text_body = render_for_persona.get(persona) or render_for_persona["default"]
-        token = str(sub.get("token") or "")
-        unsub_url = f"{site_base_url.rstrip('/')}/unsubscribe.html?token={token}" if site_base_url and token else None
+        token = str(sub.get("manage_token") or sub.get("token") or "")
+        if edge_unsubscribe_base_url and token:
+            header_unsub_url = f"{edge_unsubscribe_base_url.rstrip('/')}?t={token}"
+        elif site_base_url and token:
+            header_unsub_url = f"{site_base_url.rstrip('/')}/unsubscribe/?t={token}"
+        else:
+            header_unsub_url = None
 
         if not send_enabled:
             records.append({"subscriber_id": sub_id, "status": "skipped", "error": "send_disabled"})
@@ -86,7 +99,8 @@ def send_to_subscribers(
                     html_body=html_body,
                     text_body=text_body,
                     from_email=from_email,
-                    unsubscribe_url=unsub_url,
+                    unsubscribe_url=header_unsub_url,
+                    unsubscribe_mailto=unsubscribe_mailto or None,
                 )
             )
             records.append({"subscriber_id": sub_id, "status": "sent", "error": ""})
