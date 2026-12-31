@@ -39,23 +39,26 @@ def _is_retryable_error(exc: BaseException) -> bool:
 
 @dataclass
 class RoleUsage:
-    """Per-role call, token, and latency telemetry."""
+    """Per-role call, token, cached-token, and latency telemetry."""
 
     calls: int = 0
     errors: int = 0
     fallbacks: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    cached_tokens: int = 0
     latency_ms: float = 0.0
 
 
 @dataclass
 class LLMUsageTracker:
-    """Tracks total calls and per-role stats across a single run."""
+    """Tracks total calls, per-model caps, pacing, and real token stats across a single run."""
 
     max_calls: int
     total_calls: int = 0
     by_role: dict[str, RoleUsage] = field(default_factory=dict)
+    by_model: dict[str, int] = field(default_factory=dict)
+    last_call_ts: dict[str, float] = field(default_factory=dict)
 
     def _bucket(self, role: str) -> RoleUsage:
         if role not in self.by_role:
@@ -64,6 +67,11 @@ class LLMUsageTracker:
 
     def can_call(self, reserve: int = 1) -> bool:
         return (self.total_calls + reserve) <= self.max_calls
+
+    def model_under_cap(self, model: str | None, cap: int | None) -> bool:
+        if not model or cap is None:
+            return True
+        return self.by_model.get(model, 0) < cap
 
     def remaining(self) -> int:
         return max(0, self.max_calls - self.total_calls)
@@ -80,6 +88,8 @@ class LLMUsageTracker:
         latency_ms: float,
         input_tokens: int = 0,
         output_tokens: int = 0,
+        cached_tokens: int = 0,
+        model: str | None = None,
         fallback_used: bool = False,
     ) -> None:
         self.total_calls += 1
@@ -88,6 +98,10 @@ class LLMUsageTracker:
         bucket.latency_ms += latency_ms
         bucket.input_tokens += input_tokens
         bucket.output_tokens += output_tokens
+        bucket.cached_tokens += cached_tokens
+        if model:
+            self.by_model[model] = self.by_model.get(model, 0) + 1
+            self.last_call_ts[model] = time.monotonic()
         if fallback_used:
             bucket.fallbacks += 1
 
@@ -99,6 +113,7 @@ class LLMUsageTracker:
             "total_calls": self.total_calls,
             "max_calls": self.max_calls,
             "remaining": self.remaining(),
+            "by_model": dict(self.by_model),
             "by_role": {
                 role: {
                     "calls": u.calls,
@@ -106,6 +121,7 @@ class LLMUsageTracker:
                     "fallbacks": u.fallbacks,
                     "input_tokens": u.input_tokens,
                     "output_tokens": u.output_tokens,
+                    "cached_tokens": u.cached_tokens,
                     "latency_ms": round(u.latency_ms, 1),
                 }
                 for role, u in self.by_role.items()
@@ -165,24 +181,49 @@ class LLMClient:
         system: str,
         user: str,
         schema: type[T],
-    ) -> T:
+    ) -> tuple[T, int, int, int]:
         from langchain_core.messages import HumanMessage, SystemMessage
 
+        # RPM pacing for tight 5-RPM free-tier models.
+        if role_cfg.model and role_cfg.min_interval_seconds > 0:
+            last_ts = self.tracker.last_call_ts.get(role_cfg.model)
+            if last_ts is not None:
+                wait = role_cfg.min_interval_seconds - (time.monotonic() - last_ts)
+                if wait > 0:
+                    time.sleep(wait)
+
         llm = self.model_factory(role_cfg, self.settings)
-        structured = llm.with_structured_output(schema)
+        use_raw = False
+        try:
+            structured = llm.with_structured_output(schema, include_raw=True)
+            use_raw = True
+        except TypeError:
+            structured = llm.with_structured_output(schema)
 
         @retry(
             retry=retry_if_exception(_is_retryable_error),
-            stop=stop_after_attempt(int(self.router.defaults.get("max_retries", 3))),
+            stop=stop_after_attempt(int(self.router.defaults.get("max_retries", 2))),
             wait=wait_exponential(multiplier=1, min=1, max=16),
             reraise=True,
         )
-        def _call() -> T:
+        def _call() -> Any:
             return structured.invoke(
                 [SystemMessage(content=system), HumanMessage(content=user)]
             )
 
-        return _call()
+        raw_out = _call()
+        if use_raw and isinstance(raw_out, dict) and "parsed" in raw_out:
+            parsed: T = raw_out["parsed"]
+            if parsed is None:
+                raise ValueError(f"Structured output parsing failed: {raw_out.get('parsing_error')}")
+            msg = raw_out.get("raw")
+            usage = getattr(msg, "usage_metadata", None) or {}
+            in_tok = int(usage.get("input_tokens") or 0)
+            out_tok = int(usage.get("output_tokens") or 0)
+            details = usage.get("input_token_details") or {}
+            cached_tok = int(details.get("cache_read") or 0)
+            return parsed, in_tok, out_tok, cached_tok
+        return raw_out, 0, 0, 0
 
     def invoke_structured(
         self,
@@ -221,15 +262,44 @@ class LLMClient:
                     f"MAX_LLM_CALLS_PER_RUN ({self.tracker.max_calls}) reached before calling role '{current_role}'."
                 )
 
-            start = time.perf_counter()
-            try:
-                result = self._invoke_once(cfg, system, user, schema)
-                elapsed_ms = (time.perf_counter() - start) * 1000
-                self.tracker.record(current_role, elapsed_ms, fallback_used=is_fallback)
-                logger.debug(
-                    "LLM call ok role=%s model=%s latency_ms=%.1f fallback=%s",
+            if not self.tracker.model_under_cap(cfg.model, cfg.max_calls_per_run):
+                nxt = self.router.get_fallback(current_role) if allow_fallback else None
+                if nxt is None or nxt.role in visited:
+                    raise BudgetExceededError(
+                        f"Per-model call cap ({cfg.max_calls_per_run}) reached for {cfg.model}."
+                    )
+                logger.info(
+                    "Model cap reached for role=%s (%s, cap=%s); routing to fallback=%s (%s)",
                     current_role,
                     cfg.model,
+                    cfg.max_calls_per_run,
+                    nxt.role,
+                    nxt.model,
+                )
+                visited.add(nxt.role)
+                current_role = nxt.role
+                continue
+
+            start = time.perf_counter()
+            try:
+                result, in_tok, out_tok, cached_tok = self._invoke_once(cfg, system, user, schema)
+                elapsed_ms = (time.perf_counter() - start) * 1000
+                self.tracker.record(
+                    current_role,
+                    elapsed_ms,
+                    input_tokens=in_tok,
+                    output_tokens=out_tok,
+                    cached_tokens=cached_tok,
+                    model=cfg.model,
+                    fallback_used=is_fallback,
+                )
+                logger.debug(
+                    "LLM call ok role=%s model=%s in=%d out=%d cached=%d latency_ms=%.1f fallback=%s",
+                    current_role,
+                    cfg.model,
+                    in_tok,
+                    out_tok,
+                    cached_tok,
                     elapsed_ms,
                     is_fallback,
                 )

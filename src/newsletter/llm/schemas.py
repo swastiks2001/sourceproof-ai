@@ -74,6 +74,23 @@ class ExtractedPromisesOutput(BaseModel):
     promises: list[ExtractedPromise] = Field(default_factory=list)
 
 
+class ExtractedClaimsItem(BaseModel):
+    """Claims and evidence flags for one story inside a batched extraction response."""
+
+    article_id: str
+    claims: list[ExtractedClaim] = Field(default_factory=list)
+    third_party_benchmark: bool = False
+    available_now: bool = False
+    hype_phrase_count: int = Field(default=0, ge=0)
+    rationale: str = ""
+
+
+class ExtractedClaimsBatchOutput(BaseModel):
+    """Batched claims & signal evidence across multiple stories in a single call."""
+
+    items: list[ExtractedClaimsItem] = Field(default_factory=list)
+
+
 class WrittenItem(BaseModel):
     """Written newsletter blurb for a single item."""
 
@@ -81,6 +98,22 @@ class WrittenItem(BaseModel):
     blurb: str
     try_it: str | None = None
     receipt_urls: list[str] = Field(default_factory=list)
+
+
+class WrittenBatchEntry(BaseModel):
+    """Single item entry inside a batched write response."""
+
+    article_id: str
+    title: str
+    blurb: str
+    try_it: str | None = None
+    receipt_urls: list[str] = Field(default_factory=list)
+
+
+class WrittenBatchOutput(BaseModel):
+    """Batched newsletter blurbs across multiple stories in a single LLM call."""
+
+    items: list[WrittenBatchEntry] = Field(default_factory=list)
 
 
 class RoleLensSet(BaseModel):

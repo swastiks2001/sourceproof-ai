@@ -65,10 +65,10 @@ def judge_items_batch(
     client: LLMClient,
     use_judge_2: bool = False,
     randomize_order: bool = True,
-    batch_size: int = 4,
+    batch_size: int = 8,
     prompt_overrides: dict[str, str] | None = None,
 ) -> list[JudgeItemScore]:
-    """Evaluate items in randomized batches of ~4 with `judge` (and optional `judge_2`)."""
+    """Evaluate items in a single randomized batch (default size 8) to minimize RPD usage."""
     prompt = get_active_prompt("judge", overrides=prompt_overrides)
     work = list(items)
     if randomize_order:

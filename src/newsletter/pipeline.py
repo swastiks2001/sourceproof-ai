@@ -21,6 +21,7 @@ from newsletter.llm.chains import (
     edit_newsletter_issue,
     generate_role_lenses,
     rank_articles_batch,
+    write_items_batch,
     write_newsletter_item,
 )
 from newsletter.llm.client import LLMClient
@@ -37,7 +38,7 @@ from newsletter.rag.embeddings import (
 from newsletter.rag.novelty import check_article_novelty
 from newsletter.render.render import estimate_reading_minutes, render_daily_issue
 from newsletter.render.site import write_issue_json
-from newsletter.signal.evidence import extract_signal_evidence
+from newsletter.signal.evidence import extract_signal_evidence_batch
 from newsletter.signal.score import compute_signal_score
 from newsletter.store.repositories import (
     attach_article_to_thread,
@@ -89,6 +90,22 @@ def _revise_with_reviser(item: dict[str, Any], reason: str, llm: LLMClient) -> d
     return updated
 
 
+def pre_filter_candidates(
+    articles: list[dict[str, Any]],
+    primary_domains: list[str],
+    *,
+    limit: int = 20,
+) -> list[dict[str, Any]]:
+    """Deterministic Python triage (0 LLM calls) picking the highest-value candidates before ranking."""
+    def _heuristic(art: dict[str, Any]) -> tuple[int, int]:
+        url = str(art.get("url", ""))
+        primary_bonus = 2 if is_primary_source(url, primary_domains) else 0
+        summary_len = len(str(art.get("summary_raw", "")))
+        return (primary_bonus, summary_len)
+
+    return sorted(articles, key=_heuristic, reverse=True)[:limit]
+
+
 def run_daily_pipeline(
     *,
     items: list[dict[str, Any]],
@@ -98,27 +115,53 @@ def run_daily_pipeline(
     client: LLMClient | None = None,
     persist: bool = False,
 ) -> dict[str, Any]:
-    """Execute write -> lenses -> edit -> eval/heal -> render -> persist -> optional send."""
+    """Execute batched write -> lenses -> edit -> eval/heal -> render -> persist -> optional send."""
     settings = client.settings if client is not None else get_settings()
     date_str = issue_date or datetime.now(UTC).strftime("%Y-%m-%d")
     llm = client or LLMClient(settings=settings)
     router = ModelRouter.from_yaml(settings.config_dir)
 
-    # 1. Write blurbs
+    # 1. Batched write (1 call for all top items instead of 7-10 separate calls!)
+    selected = items[: settings.max_items]
     drafted: list[dict[str, Any]] = []
-    for raw in items[: settings.max_items]:
-        written = write_newsletter_item(raw, client=llm)
-        merged = dict(raw)
-        merged.update(
-            {
-                "article_id": str(raw.get("article_id", raw.get("id", ""))),
-                "title": written.title,
-                "blurb": written.blurb,
-                "try_it": written.try_it,
-                "receipt_urls": written.receipt_urls or raw.get("receipt_urls", []),
-            }
-        )
-        drafted.append(merged)
+    if selected:
+        try:
+            batch_out = write_items_batch(selected, client=llm)
+            written_map = {e.article_id: e for e in batch_out.items}
+            for raw in selected:
+                aid = str(raw.get("article_id", raw.get("id", "")))
+                w = written_map.get(aid)
+                merged = dict(raw)
+                if w is not None:
+                    merged.update(
+                        {
+                            "article_id": aid,
+                            "title": w.title,
+                            "blurb": w.blurb,
+                            "try_it": w.try_it,
+                            "receipt_urls": w.receipt_urls or raw.get("receipt_urls", []),
+                        }
+                    )
+                else:
+                    merged["article_id"] = aid
+                    merged.setdefault("blurb", str(raw.get("summary_raw", ""))[:400])
+                    merged.setdefault("receipt_urls", raw.get("receipt_urls", []))
+                drafted.append(merged)
+        except Exception as exc:
+            logger.warning("Batched write failed (%s); falling back to per-item write.", exc)
+            for raw in selected:
+                written = write_newsletter_item(raw, client=llm)
+                merged = dict(raw)
+                merged.update(
+                    {
+                        "article_id": str(raw.get("article_id", raw.get("id", ""))),
+                        "title": written.title,
+                        "blurb": written.blurb,
+                        "try_it": written.try_it,
+                        "receipt_urls": written.receipt_urls or raw.get("receipt_urls", []),
+                    }
+                )
+                drafted.append(merged)
 
     # 2. Role lenses (gracefully skip under budget pressure)
     if drafted and not llm.tracker.should_skip_optional("lens"):
@@ -268,12 +311,17 @@ def run_daily_pipeline(
         if newsletter_id:
             record_send_log(newsletter_id, send_results)
 
+    usage = llm.tracker.summary()
+    total_in = sum(v["input_tokens"] for v in usage["by_role"].values())
+    total_out = sum(v["output_tokens"] for v in usage["by_role"].values())
+    total_cached = sum(v["cached_tokens"] for v in usage["by_role"].values())
     summary_md = (
         f"## {settings.product_name} Daily Run ({date_str})\n"
         f"- **Status:** `{outcome.status}`\n"
         f"- **Published items:** {len(outcome.kept_items)} | **Dropped:** {len(outcome.dropped_items)}\n"
         f"- **Overall score:** {outcome.overall_score}/5 | **Heal iterations:** {outcome.iterations_used}\n"
-        f"- **LLM calls:** {llm.tracker.total_calls}/{llm.tracker.max_calls}\n"
+        f"- **LLM calls:** {usage['total_calls']}/{usage['max_calls']} | **By model:** `{usage['by_model']}`\n"
+        f"- **Tokens:** in={total_in:,} | out={total_out:,} | cached={total_cached:,}\n"
     )
     write_job_summary(summary_md)
     return {
@@ -334,16 +382,24 @@ def run_daily_from_db(
         nearest = find_nearest_thread(vec, window_days=30)
         if nearest and float(nearest["similarity"]) >= settings.thread_threshold:
             tid = str(nearest["id"])
-            prior_events = fetch_thread_events(tid)
-            nov = check_article_novelty(
-                thread_title=str(nearest["title"]),
-                prior_events=prior_events,
-                article_title=str(art["title"]),
-                article_source=str(art["source"]),
-                article_date=date_str,
-                article_text=str(art.get("content") or art.get("summary_raw") or ""),
-                client=llm,
-            )
+            sim = float(nearest["similarity"])
+            if sim >= 0.96:
+                # Deterministic fast-path: near-identical duplicate costs 0 LLM calls.
+                what_changed = "Near-identical follow-up skipped deterministically."
+                is_novel = False
+            else:
+                prior_events = fetch_thread_events(tid)
+                nov = check_article_novelty(
+                    thread_title=str(nearest["title"]),
+                    prior_events=prior_events,
+                    article_title=str(art["title"]),
+                    article_source=str(art["source"]),
+                    article_date=date_str,
+                    article_text=str(art.get("content") or art.get("summary_raw") or ""),
+                    client=llm,
+                )
+                what_changed = nov.what_changed
+                is_novel = nov.is_novel
             prev_centroid = parse_vec_literal(nearest.get("centroid_text"))
             prev_count = int(nearest.get("member_count") or 1)
             new_centroid = running_mean_vector(prev_centroid, prev_count, vec) if prev_centroid else vec
@@ -352,13 +408,13 @@ def run_daily_from_db(
                 article_id=aid,
                 new_centroid=new_centroid,
                 new_member_count=prev_count + 1,
-                what_changed=nov.what_changed,
-                is_novel=nov.is_novel,
+                what_changed=what_changed,
+                is_novel=is_novel,
             )
             art["thread_id"] = tid
-            art["is_novel"] = nov.is_novel
+            art["is_novel"] = is_novel
             art["source_count"] = int(nearest.get("source_count") or 1) + 1
-            if nov.is_novel:
+            if is_novel:
                 novel_candidates.append(art)
         else:
             tid = create_thread_with_article(
@@ -372,11 +428,11 @@ def run_daily_from_db(
             art["source_count"] = 1
             novel_candidates.append(art)
 
-    # 3. Rank batches of ~15
+    # 3. Deterministic pre-filter (0 LLM calls) -> 1 single compact ranking call
+    novel_candidates = pre_filter_candidates(novel_candidates, primary_domains, limit=20)
     ranked_map: dict[str, tuple[int, str]] = {}
-    for start in range(0, len(novel_candidates), 15):
-        batch = novel_candidates[start : start + 15]
-        ranked_out = rank_articles_batch(batch, client=llm)
+    if novel_candidates:
+        ranked_out = rank_articles_batch(novel_candidates, client=llm)
         for r in ranked_out.items:
             ranked_map[r.article_id] = (r.relevance_score, r.category)
 
@@ -387,19 +443,25 @@ def run_daily_from_db(
 
     top_items = sorted(novel_candidates, key=lambda a: int(a.get("relevance_score", 0)), reverse=True)[: settings.max_items]
 
-    # 4. Extract claims/evidence + deterministic Signal Score
+    # 4. Batched claim/evidence extraction (1 call for ALL top items instead of 7-10!)
+    artifacts_by_id: dict[str, list[dict[str, Any]]] = {}
+    for art in top_items:
+        aid = str(art["id"])
+        arts = fetch_artifacts_for_article(aid)
+        artifacts_by_id[aid] = arts
+        art["artifacts"] = arts
+
+    ev_map: dict[str, Any] = {}
+    if top_items:
+        ev_batch = extract_signal_evidence_batch(top_items, client=llm)
+        ev_map = {e.article_id: e for e in ev_batch.items}
+
     enriched_items: list[dict[str, Any]] = []
     for art in top_items:
         aid = str(art["id"])
         tid = str(art["thread_id"])
-        artifacts = fetch_artifacts_for_article(aid)
-        ev = extract_signal_evidence(
-            title=str(art["title"]),
-            source=str(art["source"]),
-            text=str(art.get("content") or art.get("summary_raw") or ""),
-            artifacts=artifacts,
-            client=llm,
-        )
+        artifacts = artifacts_by_id[aid]
+        ev = ev_map.get(aid)
         has_primary = is_primary_source(str(art["url"]), primary_domains) or any(
             is_primary_source(str(a["url"]), primary_domains) for a in artifacts
         )
@@ -407,10 +469,10 @@ def run_daily_from_db(
             has_primary_source=has_primary,
             verified_artifacts=artifacts,
             distinct_sources=int(art.get("source_count", 1)),
-            third_party_benchmark=ev.third_party_benchmark,
-            available_now=ev.available_now,
-            hype_phrase_count=ev.hype_phrase_count,
-            rationale=ev.rationale,
+            third_party_benchmark=bool(ev.third_party_benchmark) if ev else False,
+            available_now=bool(ev.available_now) if ev else False,
+            hype_phrase_count=int(ev.hype_phrase_count) if ev else 0,
+            rationale=str(ev.rationale) if ev else "",
             signal_cfg=signal_cfg,
         )
         save_signal_and_claims(
@@ -421,11 +483,10 @@ def run_daily_from_db(
             label=sig.label,
             components=sig.components,
             rationale=sig.rationale,
-            claims=[c.model_dump() for c in ev.claims],
+            claims=[c.model_dump() for c in ev.claims] if ev else [],
         )
         art["signal_score"] = sig.score
         art["signal_label"] = sig.label
-        art["artifacts"] = artifacts
         art["receipt_urls"] = [str(a["url"]) for a in artifacts if a.get("verified")]
         art["source_text"] = str(art.get("content") or art.get("summary_raw") or "")
         enriched_items.append(art)

@@ -22,6 +22,8 @@ class RoleConfig:
     fallback_role: str | None
     enabled: bool = True
     optional: bool = False
+    max_calls_per_run: int | None = None
+    min_interval_seconds: float = 0.0
     description: str = ""
 
 
@@ -47,6 +49,10 @@ class ModelRouter:
                 fallback_role=str(cfg["fallback_role"]) if cfg.get("fallback_role") else None,
                 enabled=bool(cfg.get("enabled", True)),
                 optional=bool(cfg.get("optional", False)),
+                max_calls_per_run=(
+                    int(cfg["max_calls_per_run"]) if cfg.get("max_calls_per_run") is not None else None
+                ),
+                min_interval_seconds=float(cfg.get("min_interval_seconds", 0.0)),
                 description=str(cfg.get("description", "")),
             )
 

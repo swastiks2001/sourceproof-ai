@@ -71,7 +71,7 @@ class Settings(BaseSettings):
 
     # Pipeline controls
     lookback_hours: int = 36
-    max_items: int = 10
+    max_items: int = 7
     min_items: int = 5
     thread_threshold: float = 0.85
     heal_max_iterations: int = 2

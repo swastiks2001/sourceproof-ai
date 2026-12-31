@@ -12,6 +12,7 @@ from newsletter.llm.schemas import (
     EditorOutput,
     LensBatchOutput,
     RankBatchOutput,
+    WrittenBatchOutput,
     WrittenItem,
 )
 
@@ -22,14 +23,14 @@ def rank_articles_batch(
     client: LLMClient,
     prompt_overrides: dict[str, str] | None = None,
 ) -> RankBatchOutput:
-    """Rank a batch (~15) of candidate articles via the `ranker` role."""
+    """Rank a batch of candidate articles via `ranker` using compact 250-char snippets."""
     prompt = get_active_prompt("rank", overrides=prompt_overrides)
     compact = [
         {
             "article_id": str(a.get("id", a.get("article_id", ""))),
             "title": str(a.get("title", "")),
             "source": str(a.get("source", "")),
-            "summary": str(a.get("summary_raw", ""))[:400],
+            "summary": str(a.get("summary_raw", ""))[:250],
         }
         for a in articles
     ]
@@ -39,6 +40,47 @@ def rank_articles_batch(
         system=prompt.system,
         user=user_msg,
         schema=RankBatchOutput,
+    )
+
+
+def write_items_batch(
+    items: list[dict[str, Any]],
+    *,
+    client: LLMClient,
+    prompt_overrides: dict[str, str] | None = None,
+) -> WrittenBatchOutput:
+    """Draft blurbs for multiple stories in ONE batched LLM call (saves ~85% of writer RPD)."""
+    prompt = get_active_prompt("write", overrides=prompt_overrides)
+    payload = [
+        {
+            "article_id": str(it.get("article_id", it.get("id", ""))),
+            "title": str(it.get("title", "")),
+            "source": str(it.get("source", "")),
+            "category": str(it.get("category", "Models & Tools")),
+            "signal_score": int(it.get("signal_score", 0)),
+            "signal_label": str(it.get("signal_label", "Single-source / rumor")),
+            "verified_artifacts": [
+                {"kind": a.get("kind"), "url": a.get("url")}
+                for a in it.get("artifacts", [])
+                if a.get("verified")
+            ],
+            "source_text": str(it.get("content") or it.get("summary_raw") or "")[:1800],
+        }
+        for it in items
+    ]
+    system = (
+        prompt.system
+        + "\nReturn one entry in `items` for every input story, matching its `article_id`."
+    )
+    user_msg = (
+        "Draft calm, source-grounded blurbs for ALL stories inside <source>...</source>:\n"
+        f"<source>\n{json.dumps(payload, indent=2)}\n</source>"
+    )
+    return client.invoke_structured(
+        role="writer",
+        system=system,
+        user=user_msg,
+        schema=WrittenBatchOutput,
     )
 
 
