@@ -21,6 +21,20 @@ async function hashIp(req: Request): Promise<string> {
   return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+async function signManageToken(subscriberId: string, purpose: "manage" | "unsub" | "feedback", tokenVersion: number, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const payload = `${subscriberId}:${purpose}:${tokenVersion}`;
+  const sigBuf = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
+  const sigHex = Array.from(new Uint8Array(sigBuf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  return `${subscriberId}.${purpose}.${tokenVersion}.${sigHex}`;
+}
+
 async function sendTransactionalEmail(to: string, subject: string, html: string, text: string): Promise<{ ok: boolean; error?: string }> {
   const resendKey = Deno.env.get("RESEND_API_KEY") || "";
   const fromEmail = Deno.env.get("FROM_EMAIL") || "";
@@ -88,6 +102,13 @@ serve(async (req: Request) => {
   const siteBase = (Deno.env.get("SITE_BASE_URL") || "https://swastiks2001.github.io/sourceproof-ai").replace(/\/$/, "");
 
   if (action === "magic_link") {
+    const manageSecret = Deno.env.get("MANAGE_TOKEN_SECRET") || "";
+    if (!manageSecret) {
+      return new Response(
+        JSON.stringify({ ok: false, error: "Token signing is not configured on the server (MANAGE_TOKEN_SECRET missing)." }),
+        { status: 503, headers: { ...cors, "Content-Type": "application/json" } },
+      );
+    }
     const { data, error } = await supabase.rpc("issue_magic_link_service", { p_email: email, p_ip_hash: ipHash });
     if (error || !data?.ok) {
       return new Response(JSON.stringify({ ok: false, error: "Unable to process request right now." }), {
@@ -95,8 +116,9 @@ serve(async (req: Request) => {
         headers: { ...cors, "Content-Type": "application/json" },
       });
     }
-    if (data.send_email && data.manage_token) {
-      const link = `${siteBase}/preferences/?t=${encodeURIComponent(data.manage_token)}`;
+    if (data.send_email && data.subscriber_id && data.token_version) {
+      const signed = await signManageToken(String(data.subscriber_id), "manage", Number(data.token_version), manageSecret);
+      const link = `${siteBase}/preferences/?t=${encodeURIComponent(signed)}`;
       const sent = await sendTransactionalEmail(
         email,
         "Your SourceProof AI management link",

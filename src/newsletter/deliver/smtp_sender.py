@@ -11,6 +11,7 @@ from types import TracebackType
 
 from newsletter.config import Settings, get_settings
 from newsletter.deliver.base import EmailPayload, EmailSender
+from newsletter.deliver.tokens import sign_manage_token
 
 
 def build_mime_message(payload: EmailPayload) -> EmailMessage:
@@ -91,12 +92,15 @@ def send_to_subscribers(
     site_base_url: str = "",
     edge_unsubscribe_base_url: str = "",
     unsubscribe_mailto: str = "",
+    manage_token_secret: str = "",
+    issue_date: str = "",
 ) -> list[dict[str, str]]:
-    """Send persona-matched variants idempotently, skipping suppressed/already-sent addresses."""
+    """Send persona-matched variants idempotently with per-subscriber signed HMAC tokens."""
     sent_set = already_sent_ids or set()
     suppressed = {e.strip().lower() for e in (suppressed_emails or set())}
     records: list[dict[str, str]] = []
     sent_count = 0
+    base = site_base_url.rstrip("/")
 
     for sub in subscribers:
         sub_id = str(sub["id"])
@@ -112,12 +116,41 @@ def send_to_subscribers(
             continue
 
         persona = str(sub.get("persona") or "default")
-        subject, html_body, text_body = render_for_persona.get(persona) or render_for_persona["default"]
-        token = str(sub.get("manage_token") or sub.get("token") or "")
-        if edge_unsubscribe_base_url and token:
-            header_unsub_url = f"{edge_unsubscribe_base_url.rstrip('/')}?t={token}"
-        elif site_base_url and token:
-            header_unsub_url = f"{site_base_url.rstrip('/')}/unsubscribe/?t={token}"
+        subject, html_tmpl, text_tmpl = render_for_persona.get(persona) or render_for_persona["default"]
+
+        ver = int(sub.get("token_version", 1))
+        if manage_token_secret:
+            manage_tok = sign_manage_token(sub_id, "manage", ver, manage_token_secret)
+            unsub_tok = sign_manage_token(sub_id, "unsub", ver, manage_token_secret)
+            feedback_tok = sign_manage_token(sub_id, "feedback", ver, manage_token_secret)
+        else:
+            manage_tok = str(sub.get("manage_token") or "")
+            unsub_tok = manage_tok
+            feedback_tok = manage_tok
+
+        manage_url = f"{base}/preferences/?t={manage_tok}" if (base and manage_tok) else (f"{base}/preferences/" if base else "#")
+        unsub_page_url = f"{base}/unsubscribe/?t={unsub_tok}" if (base and unsub_tok) else (f"{base}/unsubscribe/" if base else "#")
+        feedback_url = (
+            f"{base}/feedback/?issue={issue_date}&t={feedback_tok}"
+            if (base and feedback_tok)
+            else (f"{base}/feedback/?issue={issue_date}" if base else "#")
+        )
+
+        html_body = (
+            html_tmpl.replace("{{MANAGE_URL}}", manage_url)
+            .replace("{{UNSUB_URL}}", unsub_page_url)
+            .replace("{{FEEDBACK_URL}}", feedback_url)
+        )
+        text_body = (
+            text_tmpl.replace("{{MANAGE_URL}}", manage_url)
+            .replace("{{UNSUB_URL}}", unsub_page_url)
+            .replace("{{FEEDBACK_URL}}", feedback_url)
+        )
+
+        if edge_unsubscribe_base_url and unsub_tok:
+            header_unsub_url: str | None = f"{edge_unsubscribe_base_url.rstrip('/')}?t={unsub_tok}"
+        elif base and unsub_tok:
+            header_unsub_url = unsub_page_url
         else:
             header_unsub_url = None
 

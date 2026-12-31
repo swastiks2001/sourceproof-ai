@@ -53,11 +53,13 @@ from newsletter.store.repositories import (
     fetch_already_sent_ids,
     fetch_artifacts_for_article,
     fetch_recent_articles,
+    fetch_suppressed_emails,
     fetch_thread_events,
     parse_vec_literal,
     persist_newsletter_run,
     record_send_log,
     save_signal_and_claims,
+    update_newsletter_status,
 )
 
 logger = logging.getLogger(__name__)
@@ -373,7 +375,7 @@ def run_daily_pipeline(
             intro=issue["intro"],
             html=rendered_variants["default"][1],
             text=rendered_variants["default"][2],
-            status="sent" if (outcome.status == "ready" and not dry_run and settings.send_enabled) else ("held" if outcome.status != "ready" else "draft"),
+            status="held" if outcome.status != "ready" else "draft",
             prompt_versions=prompts_map,
             models=models_map,
             overall_score=outcome.overall_score,
@@ -389,18 +391,30 @@ def run_daily_pipeline(
     send_results: list[dict[str, str]] = []
     if outcome.status == "ready" and subscribers and not dry_run and settings.send_enabled:
         already_sent = fetch_already_sent_ids(newsletter_id) if newsletter_id else set()
+        suppressed = fetch_suppressed_emails() if (persist and settings.database_url) else set()
         send_results = send_to_subscribers(
             sender=SMTPSender(settings),
             subscribers=subscribers,
             render_for_persona=rendered_variants,
             from_email=f"{settings.product_name} <{settings.from_email}>",
             already_sent_ids=already_sent,
+            suppressed_emails=suppressed,
             daily_limit=settings.daily_send_limit,
             send_enabled=True,
             site_base_url=settings.site_base_url,
+            edge_unsubscribe_base_url=settings.edge_unsubscribe_base_url,
+            unsubscribe_mailto=settings.unsubscribe_mailto or settings.from_email,
+            manage_token_secret=settings.manage_token_secret,
+            issue_date=date_str,
         )
         if newsletter_id:
             record_send_log(newsletter_id, send_results)
+            sent_ok = sum(1 for r in send_results if r["status"] == "sent")
+            failed_n = sum(1 for r in send_results if r["status"] == "failed")
+            if sent_ok > 0:
+                update_newsletter_status(newsletter_id, "sent")
+            elif failed_n > 0:
+                update_newsletter_status(newsletter_id, "failed")
 
     usage = llm.tracker.summary()
     total_in = sum(v["input_tokens"] for v in usage["by_role"].values())

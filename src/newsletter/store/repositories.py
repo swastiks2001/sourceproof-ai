@@ -580,11 +580,11 @@ def fetch_active_subscribers_for_edition(
     edition: str,
     database_url: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Return active, non-paused subscribers whose frequency matches `edition`."""
+    """Return active, non-paused subscribers whose frequency matches `edition` (uses token_version, never legacy token)."""
     with get_connection(database_url) as conn, conn.cursor() as cur:
         cur.execute(
             """
-            SELECT id, email, persona, stack_tags, frequency, format, token
+            SELECT id, email, persona, stack_tags, frequency, format, token_version
             FROM subscribers
             WHERE status = 'active'
               AND (paused_until IS NULL OR paused_until < NOW())
@@ -597,6 +597,33 @@ def fetch_active_subscribers_for_edition(
             (edition, edition),
         )
         return [dict(r) for r in cur.fetchall()]
+
+
+def fetch_suppressed_emails(database_url: str | None = None) -> set[str]:
+    """Return lowercased suppressed addresses from the `suppressions` table."""
+    with get_connection(database_url) as conn, conn.cursor() as cur:
+        cur.execute("SELECT email FROM suppressions")
+        return {str(r["email"]).strip().lower() for r in cur.fetchall()}
+
+
+def update_newsletter_status(
+    newsletter_id: str,
+    status: str,
+    database_url: str | None = None,
+) -> None:
+    """Update newsletter delivery status (`sent`, `failed`, `draft`, `held`)."""
+    with get_connection(database_url) as conn, conn.cursor() as cur:
+        if status == "sent":
+            cur.execute(
+                "UPDATE newsletters SET status = 'sent', sent_at = NOW() WHERE id = %s",
+                (newsletter_id,),
+            )
+        else:
+            cur.execute(
+                "UPDATE newsletters SET status = %s WHERE id = %s",
+                (newsletter_id,),
+            )
+        conn.commit()
 
 
 def fetch_already_sent_ids(newsletter_id: str, database_url: str | None = None) -> set[str]:

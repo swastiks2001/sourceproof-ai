@@ -5,28 +5,73 @@ interface Props {
 }
 const { id = "inline-sub", buttonLabel = "Get the brief →" } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || "";
+const fnUrl = import.meta.env.PUBLIC_SUBSCRIBE_FN_URL || "";
 ---
-<form class="inline-form" id={id} action={`${base}/check-inbox/`} method="get" novalidate>
+<form class="inline-form" id={id} novalidate>
   <label for={`${id}-email`} class="skip-link">Email address</label>
   <input id={`${id}-email`} name="email" type="email" required placeholder="you@company.com" autocomplete="email" />
   <input type="text" name="website" tabindex="-1" autocomplete="off" style="display:none" aria-hidden="true" />
   <button class="btn btn-primary" type="submit">{buttonLabel}</button>
 </form>
+{turnstileKey && (
+  <div style="margin-top:10px;">
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    <div class="cf-turnstile" data-sitekey={turnstileKey}></div>
+  </div>
+)}
+<div id={`${id}-err`} class="toast" style="background:#FEE2E2;color:#7F1D1D;margin-top:8px;" role="alert"></div>
 <p class="form-micro">No spam. One-click unsubscribe. We never sell your email.</p>
-<script is:inline define:vars={{ id, base }}>
+<script is:inline define:vars={{ id, base, fnUrl, turnstileKey }}>
   const form = document.getElementById(id);
   if (form) {
-    form.addEventListener("submit", (e) => {
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById(id + "-err");
+      if (errBox) errBox.classList.remove("show");
       const emailInput = document.getElementById(id + "-email");
       const hp = form.querySelector('input[name="website"]');
-      if (hp && hp.value) { e.preventDefault(); return; }
-      if (!emailInput || !emailInput.value.includes("@")) {
-        e.preventDefault();
+      if (hp && hp.value) return;
+      const email = emailInput ? emailInput.value.trim() : "";
+      if (!email.includes("@")) {
+        if (errBox) {
+          errBox.textContent = "Please enter a valid email address.";
+          errBox.classList.add("show");
+        }
         emailInput && emailInput.focus();
         return;
       }
-      e.preventDefault();
-      window.location.href = `${base}/check-inbox/?email=${encodeURIComponent(emailInput.value.trim())}`;
+      // Honest error if signup Edge Function or Turnstile key is not configured (NEVER fake success or redirect-only).
+      if (!fnUrl || !turnstileKey) {
+        if (errBox) {
+          errBox.textContent = "Signup backend is not configured yet (set PUBLIC_SUBSCRIBE_FN_URL and PUBLIC_TURNSTILE_SITE_KEY).";
+          errBox.classList.add("show");
+        }
+        return;
+      }
+      const tsInput = form.parentElement?.querySelector('[name="cf-turnstile-response"]') || document.querySelector('[name="cf-turnstile-response"]');
+      const turnstileToken = tsInput ? tsInput.value : "";
+      try {
+        const resp = await fetch(fnUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, action: "subscribe", turnstile_token: turnstileToken }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) {
+          if (errBox) {
+            errBox.textContent = data.error || `Signup failed (${resp.status}). Please retry.`;
+            errBox.classList.add("show");
+          }
+          return;
+        }
+        window.location.href = `${base}/check-inbox/?email=${encodeURIComponent(email)}`;
+      } catch (_err) {
+        if (errBox) {
+          errBox.textContent = "Network error reaching signup service. Please retry.";
+          errBox.classList.add("show");
+        }
+      }
     });
   }
 </script>
