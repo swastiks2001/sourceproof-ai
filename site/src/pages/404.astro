@@ -2,15 +2,16 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { ISSUES } from "../data/site-data";
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const latest = ISSUES[0] ?? null;
 ---
 <BaseLayout title="Page not found">
   <section class="container">
     <div class="card form-card" style="text-align:center;">
       <div class="mono muted">404</div>
       <h1 style="margin:8px 0;">Page not found</h1>
-      <p class="muted">We couldn’t find that page. Try the archive or read the latest verified brief.</p>
+      <p class="muted">We couldn’t find that page. Browse the archive or return home.</p>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px;">
-        <a class="btn btn-primary" href={`${base}/archive/${ISSUES[0].slug}/`}>Read latest issue</a>
+        {latest && <a class="btn btn-primary" href={`${base}/archive/${latest.slug}/`}>Read latest issue</a>}
         <a class="btn btn-secondary" href={`${base}/archive/`}>Browse archive</a>
       </div>
     </div>
