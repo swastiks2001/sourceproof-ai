@@ -59,7 +59,7 @@ jobs:
       - name: Enrich primary artifacts
         run: uv run newsletter enrich --limit 40
       - name: Run daily issue pipeline
-        run: uv run newsletter run-daily ${{ inputs.dry_run && '--dry-run' || '--no-dry-run' }}
+        run: uv run newsletter run-daily --limit 20 ${{ inputs.dry_run && '--dry-run' || '--no-dry-run' }}
       - name: Commit updated site & reports
         run: |
           git config user.name "github-actions[bot]"

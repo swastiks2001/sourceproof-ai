@@ -27,8 +27,10 @@ class BudgetExceededError(RuntimeError):
 
 
 def _is_retryable_error(exc: BaseException) -> bool:
-    """Detect transient 429/5xx rate-limit or server errors."""
+    """Detect transient rate-limit/server errors, but fail fast on DAILY quota exhaustion."""
     msg = str(exc).lower()
+    if "per day" in msg or "requests per day" in msg or "free_tier_requests" in msg:
+        return False
     return any(
         token in msg
         for token in ("429", "resource_exhausted", "rate limit", "503", "500", "timeout", "temporarily")
@@ -124,6 +126,7 @@ def build_chat_model(role_cfg: RoleConfig, settings: Settings) -> Any:
             "google_api_key": settings.google_api_key,
             "temperature": role_cfg.temperature,
             "max_output_tokens": role_cfg.max_output_tokens,
+            "max_retries": 1,
         }
         if role_cfg.thinking_budget is not None:
             kwargs["thinking_budget"] = role_cfg.thinking_budget

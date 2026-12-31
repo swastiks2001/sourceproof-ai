@@ -11,37 +11,37 @@ roles:
     provider: google
     model: gemini-3.5-flash-lite
     temperature: 0.1
-    thinking_budget: 0
+    thinking_budget: null
     max_output_tokens: 4096
-    fallback_role: writer
+    fallback_role: judge
     enabled: true
-    description: "High-volume scoring, classification, and batch triage."
+    description: "High-volume scoring, classification, and batch triage (thinking_budget omitted: 3.5-flash-lite rejects 0)."
 
   extractor:
     provider: google
     model: gemini-3.5-flash-lite
     temperature: 0.0
-    thinking_budget: 0
+    thinking_budget: null
     max_output_tokens: 4096
-    fallback_role: writer
+    fallback_role: judge
     enabled: true
-    description: "Novelty, claim, promise, and signal evidence extraction."
+    description: "Novelty, claim, promise, and signal evidence extraction (thinking_budget omitted: 3.5-flash-lite rejects 0)."
 
   writer:
     provider: google
     model: gemini-3.8-flash
     temperature: 0.3
-    thinking_budget: 1024
+    thinking_budget: null
     max_output_tokens: 4096
-    fallback_role: ranker
+    fallback_role: judge
     enabled: true
-    description: "Blurbs, role lenses, and editor copy."
+    description: "Blurbs, role lenses, and editor copy (falls back to gemini-3.6-flash if 20 RPD cap hit)."
 
   reviser:
     provider: google
-    model: gemini-3.8-flash
+    model: gemini-3.6-flash
     temperature: 0.2
-    thinking_budget: 1024
+    thinking_budget: null
     max_output_tokens: 4096
     fallback_role: ranker
     enabled: true
@@ -51,11 +51,11 @@ roles:
     provider: google
     model: gemini-3.6-flash
     temperature: 0.0
-    thinking_budget: 2048
+    thinking_budget: null
     max_output_tokens: 4096
-    fallback_role: writer
+    fallback_role: ranker
     enabled: true
-    description: "Primary LLM-as-a-judge (free-tier Flash with high thinking; distinct model version from writer)."
+    description: "Primary LLM-as-a-judge (free-tier Flash; distinct model version from writer)."
 
   judge_2:
     provider: groq
@@ -72,9 +72,9 @@ roles:
     provider: google
     model: gemini-3.6-flash
     temperature: 0.2
-    thinking_budget: 4096
+    thinking_budget: null
     max_output_tokens: 8192
-    fallback_role: writer
+    fallback_role: ranker
     enabled: true
     description: "Weekly self-improvement agent (free-tier long context)."
 
