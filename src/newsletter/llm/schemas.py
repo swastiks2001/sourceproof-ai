@@ -103,6 +103,13 @@ class StatTile(BaseModel):
     label: str
 
 
+class GlanceItem(BaseModel):
+    """Compact row in the 'TODAY AT A GLANCE' block."""
+
+    article_id: str
+    headline: str
+
+
 class EditorOutput(BaseModel):
     """Issue-level editorial copy powering 'The Proof Receipt' masthead and glance blocks."""
 
@@ -114,6 +121,8 @@ class EditorOutput(BaseModel):
     masthead_headline: str = ""
     preheader: str = ""
     issue_number: int = 1
+    glance_items: list[GlanceItem] = Field(default_factory=list, max_length=5)
+    by_the_numbers: list[StatTile] = Field(default_factory=list, max_length=3)
     stats: list[StatTile] = Field(default_factory=list, max_length=3)
 
 

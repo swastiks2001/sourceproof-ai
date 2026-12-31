@@ -63,8 +63,21 @@ def article_embedding_text(title: str, summary: str, content: str, max_content_c
     return "\n\n".join(p for p in parts if p)
 
 
-def build_google_embedder(settings: Settings | None = None) -> Embedder:
-    """Instantiate GoogleGenerativeAIEmbeddings using config model and dimensions (<= 2000)."""
+def running_mean_vector(centroid: list[float], member_count: int, new_vec: list[float]) -> list[float]:
+    """Exact running-mean update: `(centroid * count + new_vec) / (count + 1)`."""
+    if not centroid or member_count <= 0:
+        return list(new_vec)
+    n = float(member_count)
+    denom = n + 1.0
+    return [(c * n + v) / denom for c, v in zip(centroid, new_vec, strict=True)]
+
+
+def build_google_embedder(
+    settings: Settings | None = None,
+    *,
+    task_type: str = "retrieval_document",
+) -> Embedder:
+    """Instantiate GoogleGenerativeAIEmbeddings with explicit `task_type` and dimensions (<= 2000)."""
     from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
     cfg = settings or get_settings()
@@ -72,4 +85,5 @@ def build_google_embedder(settings: Settings | None = None) -> Embedder:
         model=cfg.embedding_model,
         google_api_key=cfg.google_api_key,
         output_dimensionality=cfg.embedding_dimensions,
+        task_type=task_type,
     )

@@ -39,8 +39,12 @@ def fetch_and_extract(
     timeout_seconds: float = 12.0,
     max_chars: int = 8000,
     client: httpx.Client | None = None,
+    robots: object | None = None,
 ) -> tuple[str, list[str]]:
-    """Fetch a webpage and return `(clean_text, outbound_links)`."""
+    """Fetch a webpage (respecting robots.txt) and return `(clean_text, outbound_links)`."""
+    if robots is not None and hasattr(robots, "is_allowed") and not robots.is_allowed(url, client=client):
+        logger.info("Skipping %s (disallowed by robots.txt)", url)
+        return "", []
     owns_client = client is None
     http = client or httpx.Client(
         timeout=timeout_seconds,
