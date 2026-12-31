@@ -23,9 +23,16 @@ jobs:
           python-version: "3.12"
       - name: Install dependencies
         run: uv sync --extra dev
-      - name: Run judge calibration check
-        run: uv run newsletter eval calibrate
-      - name: Run offline golden eval (requires GOOGLE_API_KEY secret)
+      - name: Run judge calibration check (fails PR if untrusted)
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+        run: |
+          if [ -n "$GOOGLE_API_KEY" ]; then
+            uv run newsletter eval calibrate --live
+          else
+            uv run newsletter eval calibrate
+          fi
+      - name: Run offline golden eval & regression gate
         if: ${{ env.GOOGLE_API_KEY != '' }}
         env:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
