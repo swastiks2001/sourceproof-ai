@@ -76,7 +76,9 @@ def heal_issue(
             aid = str(item.get("article_id", item.get("id", "")))
             reasons = list(gate1_reasons.get(aid, []))
             j_score = scores_by_id.get(aid)
-            if j_score is not None and not item_passed_judge(j_score, th):
+            if j_score is None:
+                reasons.append("missing_judge_score: Judge did not return a score for this item (treated as FAIL).")
+            elif not item_passed_judge(j_score, th):
                 reasons.append(
                     f"judge(faithfulness={j_score.faithfulness}, signal_honesty={j_score.signal_honesty}, "
                     f"tags={j_score.failure_tags}): {j_score.faithfulness_reasoning}"
@@ -116,16 +118,37 @@ def heal_issue(
                             reason=item_copy["drop_reason"],
                         )
                     )
-                    if backups:
-                        promoted = dict(backups.pop(0))
-                        promoted["status"] = "promoted"
-                        new_kept.append(promoted)
+                    # Promoted backups MUST pass BOTH Gate 1 and Gate 2 before entering kept_items.
+                    while backups:
+                        candidate = dict(backups.pop(0))
+                        c_aid = str(candidate.get("article_id", candidate.get("id", "")))
+                        c_g1 = run_gate1({**issue, "items": [candidate]})
+                        c_g1_fail = [c for c in c_g1.failed_checks if c.article_id == c_aid]
+                        c_scores = judge_fn([candidate])
+                        c_score_map = {s.article_id: s for s in c_scores}
+                        c_j = c_score_map.get(c_aid)
+                        if not c_g1_fail and c_j is not None and item_passed_judge(c_j, th):
+                            candidate["status"] = "promoted"
+                            new_kept.append(candidate)
+                            scores_by_id[c_aid] = c_j
+                            actions.append(
+                                HealAction(
+                                    article_id=c_aid,
+                                    iteration=iteration,
+                                    action="promoted",
+                                    reason="Passed Gate 1 + Gate 2; replaced dropped item",
+                                )
+                            )
+                            break
+                        candidate["status"] = "dropped"
+                        candidate["drop_reason"] = "Backup candidate failed Gate 1 or Gate 2"
+                        dropped.append(candidate)
                         actions.append(
                             HealAction(
-                                article_id=str(promoted.get("article_id", promoted.get("id", ""))),
+                                article_id=c_aid,
                                 iteration=iteration,
-                                action="promoted",
-                                reason="Replaced dropped item",
+                                action="dropped",
+                                reason=candidate["drop_reason"],
                             )
                         )
                 else:

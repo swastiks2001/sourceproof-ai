@@ -14,7 +14,7 @@ from newsletter.deliver.variants import build_all_persona_variants
 from newsletter.enrich.primary_sources import is_primary_source
 from newsletter.evals.heal import heal_issue
 from newsletter.evals.judge import judge_items_batch
-from newsletter.evals.scorecard import build_scorecard_data, render_scorecard_html
+from newsletter.evals.scorecard import build_scorecard_data
 from newsletter.ingest.extract import fetch_and_extract
 from newsletter.ingest.robots import RobotsChecker
 from newsletter.llm.chains import (
@@ -35,8 +35,8 @@ from newsletter.rag.embeddings import (
     running_mean_vector,
 )
 from newsletter.rag.novelty import check_article_novelty
-from newsletter.render.render import render_daily_issue
-from newsletter.render.site import write_issue_site_pages
+from newsletter.render.render import estimate_reading_minutes, render_daily_issue
+from newsletter.render.site import write_issue_json
 from newsletter.signal.evidence import extract_signal_evidence
 from newsletter.signal.score import compute_signal_score
 from newsletter.store.repositories import (
@@ -174,14 +174,46 @@ def run_daily_pipeline(
         models=models_map,
         prompt_versions=prompts_map,
     )
-    scorecard_html = render_scorecard_html(card)
-    write_issue_site_pages(
+    write_issue_json(
         settings.site_dir,
-        product_name=settings.product_name,
-        product_tagline=settings.product_tagline,
         issue_date=date_str,
-        issue_html=rendered_variants["default"][1],
-        scorecard_html=scorecard_html,
+        issue_number=int(issue.get("issue_number", 1)),
+        headline=str(issue.get("masthead_headline") or issue["subject"]),
+        read_minutes=estimate_reading_minutes(issue),
+        verified_count=sum(
+            1
+            for it in outcome.kept_items
+            if "shipped" in str(it.get("signal_label", "")).lower()
+            or "research" in str(it.get("signal_label", "")).lower()
+        ),
+        self_reported_count=int(issue.get("self_reported_count", 0)),
+        rumor_count=sum(
+            1 for it in outcome.kept_items if "rumor" in str(it.get("signal_label", "")).lower()
+        ),
+        dropped_count=len(outcome.dropped_items),
+        stories=[
+            {
+                "id": str(it.get("article_id", "")),
+                "title": str(it.get("title", "")),
+                "category": str(it.get("category", "Models & Tools")),
+                "signalScore": int(it.get("signal_score", 0)),
+                "signalLabel": str(it.get("signal_label", "Single-source / rumor")),
+                "blurb": str(it.get("blurb", "")),
+                "lensEngineer": str((it.get("lenses") or {}).get("engineer", "")),
+                "receipts": [{"label": "Source", "url": str(u)} for u in it.get("receipt_urls", [])],
+            }
+            for it in outcome.kept_items
+        ],
+        rejected_claims=[
+            {
+                "source": str(d.get("source", "Unknown")),
+                "claim": str(d.get("title", "")),
+                "reason": str(d.get("drop_reason", "Failed quality gate")),
+                "tag": "REJECTED BY GATE",
+            }
+            for d in outcome.dropped_items
+        ],
+        scorecard=card,
     )
 
     # 6. Persist to Postgres if enabled

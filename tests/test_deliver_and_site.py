@@ -1,10 +1,11 @@
-"""Unit tests for SMTP payload formatting, idempotent send_log logic, and static site builder."""
+"""Unit tests for MIME headers, idempotent send_log logic, and Astro JSON issue writer."""
 
+import json
 from pathlib import Path
 
 from newsletter.deliver.base import EmailPayload
 from newsletter.deliver.smtp_sender import build_mime_message, send_to_subscribers
-from newsletter.render.site import write_issue_site_pages
+from newsletter.render.site import write_issue_json
 
 
 class _FakeSender:
@@ -58,20 +59,21 @@ def test_send_to_subscribers_is_idempotent_and_respects_limit() -> None:
     assert fake.sent[0].html_body == "<p>Res</p>"
 
 
-def test_write_issue_site_pages(tmp_path: Path) -> None:
-    paths = write_issue_site_pages(
+def test_write_issue_json_outputs_real_content_collection(tmp_path: Path) -> None:
+    dest = write_issue_json(
         tmp_path,
-        product_name="SourceProof AI",
-        product_tagline="AI news, with receipts",
-        issue_date="2026-12-30",
-        issue_html="<html><body>Issue</body></html>",
-        scorecard_html="<html><body>Scorecard</body></html>",
-        threads=[{"id": "t1", "title": "Model X", "signal_score": 88, "signal_label": "Shipped & verifiable", "events": [{"event_date": "2026-12-30", "what_changed": "Weights released."}]}],
-        promises=[{"entity": "Lab A", "status": "open", "promise": "Open-source weights next month."}],
+        issue_date="2026-12-31",
+        issue_number=1,
+        headline="Real Issue Test",
+        read_minutes=4,
+        verified_count=3,
+        self_reported_count=1,
+        rumor_count=0,
+        dropped_count=2,
+        stories=[{"id": "s1", "title": "Story 1", "category": "Open Source", "signalScore": 84, "signalLabel": "Shipped & verifiable", "blurb": "Test.", "receipts": []}],
     )
-    assert paths["index"].exists()
-    assert paths["archive"].exists()
-    assert paths["scorecard"].exists()
-    assert paths["promises"].exists()
-    assert (tmp_path / "threads" / "t1.html").exists()
-    assert "Model X" in (tmp_path / "threads" / "t1.html").read_text(encoding="utf-8")
+    assert dest.exists()
+    data = json.loads(dest.read_text(encoding="utf-8"))
+    assert data["number"] == "001"
+    assert data["headline"] == "Real Issue Test"
+    assert data["droppedCount"] == 2

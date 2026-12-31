@@ -1,6 +1,8 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || "";
+const fnUrl = import.meta.env.PUBLIC_SUBSCRIBE_FN_URL || "";
 ---
 <BaseLayout title="Subscribe" description="Subscribe free to SourceProof AI — daily 5-minute brief with primary-source receipts.">
   <section class="container">
@@ -14,18 +16,54 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
           <input id="sub-email" name="email" type="email" required placeholder="you@company.com" autocomplete="email" />
         </div>
         <input type="text" name="website" tabindex="-1" autocomplete="off" style="display:none" aria-hidden="true" />
-        <div class="cf-turnstile" data-sitekey="TURNSTILE_SITE_KEY_OPTIONAL" style="margin-bottom:14px;"></div>
+        {turnstileKey && (
+          <>
+            <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+            <div class="cf-turnstile" data-sitekey={turnstileKey} style="margin-bottom:14px;"></div>
+          </>
+        )}
         <button class="btn btn-primary" style="width:100%;" type="submit">Send confirmation link &rarr;</button>
       </form>
+      <div id="sub-error" class="toast" style="background:#FEE2E2;color:#7F1D1D;" role="alert"></div>
       <p class="form-micro">Double opt-in. We never sell or share your email. Unsubscribe in one click anytime.</p>
     </div>
   </section>
-  <script is:inline define:vars={{ base }}>
-    document.getElementById("sub-page-form").addEventListener("submit", (e) => {
+  <script is:inline define:vars={{ base, fnUrl, turnstileKey }}>
+    document.getElementById("sub-page-form").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const errBox = document.getElementById("sub-error");
+      errBox.classList.remove("show");
       const email = document.getElementById("sub-email").value.trim();
-      if (!email.includes("@")) return;
-      window.location.href = `${base}/check-inbox/?email=${encodeURIComponent(email)}`;
+      if (!email.includes("@")) {
+        errBox.textContent = "Please enter a valid email address.";
+        errBox.classList.add("show");
+        return;
+      }
+      // Honest error if Edge Function or Turnstile is not wired yet (NEVER fake success).
+      if (!fnUrl || !turnstileKey) {
+        errBox.textContent = "Signup backend is not configured yet (set PUBLIC_SUBSCRIBE_FN_URL and PUBLIC_TURNSTILE_SITE_KEY).";
+        errBox.classList.add("show");
+        return;
+      }
+      const tsInput = document.querySelector('[name="cf-turnstile-response"]');
+      const turnstileToken = tsInput ? tsInput.value : "";
+      try {
+        const resp = await fetch(fnUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, action: "subscribe", turnstile_token: turnstileToken }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) {
+          errBox.textContent = data.error || `Signup failed (${resp.status}). Please retry.`;
+          errBox.classList.add("show");
+          return;
+        }
+        window.location.href = `${base}/check-inbox/?email=${encodeURIComponent(email)}`;
+      } catch (_err) {
+        errBox.textContent = "Network error reaching signup service. Please retry.";
+        errBox.classList.add("show");
+      }
     });
   </script>
 </BaseLayout>

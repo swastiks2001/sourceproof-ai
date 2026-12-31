@@ -76,6 +76,23 @@ Code asks `ModelRouter` for a **role**, never a hardcoded model name.
 
 ---
 
+## Feature Status (Honest Audit)
+
+| Feature | Status | Notes |
+|---|---|---|
+| Ingestion (RSS, arXiv, HN, HF, GH) + `url_hash` dedup | **Live** | Verified live (82 unique articles saved to Supabase). |
+| Primary-source enrichment (`enrich`) | **Live** | GitHub REST + HF Hub APIs + HTTP verification. |
+| Daily end-to-end pipeline (`run-daily`) | **Live** | DB → `robots.txt` extract → `task_type` embeddings → pgvector HNSW threads → rank → signal → write → eval/heal → persist → send. |
+| MJML "Proof Receipt" email renderer + 5 role lenses | **Live** | Compiled via Node `npx mjml`, `< 90 KB` guard, dark mode + mobile QA'd. |
+| Static Astro 5 website (GitHub Pages) | **Live** | Reads real issue JSON from `site/src/content/issues/`; zero fake data. |
+| Supabase RLS + hashed confirm/manage tokens | **Live** | Migrations `001`–`005` applied; `anon` revoked from `subscribe*` / `request_magic_link`. |
+| Turnstile + transactional confirmation Edge Function | **Partial** | Code complete & fails closed; requires deploying Edge Function + setting `TURNSTILE_SECRET_KEY`, `RESEND_API_KEY`, `PUBLIC_TURNSTILE_SITE_KEY`, `PUBLIC_SUBSCRIBE_FN_URL`. |
+| RFC 8058 One-Click Unsubscribe Edge Function | **Partial** | Code complete; requires deploying `one-click-unsubscribe` Edge Function & setting `EDGE_UNSUBSCRIBE_BASE_URL`. |
+| Weekly edition (`weekly`) & Self-improvement agent (`improve`) | **Partial** | Real DB queries + PR creator wired; populates once 7d/30d hindsight & eval history accumulate. |
+| Optional "Ask the archive" web chat | **Planned** | Template under `supabase/functions/ask-archive/`, feature-flagged OFF. |
+
+---
+
 ## CLI Quick Reference
 
 ```bash
@@ -93,6 +110,17 @@ uv run newsletter subscribers list      # Inspect subscribers in Postgres
 uv run newsletter promises list         # Inspect Promise Ledger
 uv run newsletter ask "your question"   # Cited RAG Q&A over archive
 ```
+
+---
+
+## Deliverability (Custom Domain: SPF / DKIM / DMARC)
+
+Gmail SMTP works for small personal tests. Before sending to a public list, configure a custom sending domain on **Brevo**, **Resend**, or **Amazon SES** free tiers and publish these DNS records:
+
+- **SPF (TXT `@`):** authorize your provider (e.g. `v=spf1 include:spf.brevo.com ~all` or provider-specified value).
+- **DKIM (TXT/CNAME):** add the exact cryptographic key records issued by Brevo / Resend / SES.
+- **DMARC (TXT `_dmarc`):** start with `v=DMARC1; p=none; rua=mailto:dmarc@yourdomain.com`, then tighten to `p=quarantine` / `p=reject` after verifying alignment.
+- **Bounces & Complaints:** add hard-bounced or complained addresses to the `suppressions` table (`006_suppressions.sql`) — `send_to_subscribers` always skips suppressed emails.
 
 ---
 

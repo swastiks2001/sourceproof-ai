@@ -16,7 +16,23 @@ class CalibrationReport:
     exact_match: float
     within_1: float
     spearman: float
+    cohens_kappa: float
     trusted: bool
+
+
+def cohens_kappa(human_scores: list[float], judge_scores: list[float]) -> float:
+    """Compute unweighted Cohen's kappa on rounded 1-5 discrete rubric scores."""
+    n = min(len(human_scores), len(judge_scores))
+    if n == 0:
+        return 0.0
+    hs = [round(v) for v in human_scores[:n]]
+    js = [round(v) for v in judge_scores[:n]]
+    p_o = sum(1 for a, b in zip(hs, js, strict=True) if a == b) / n
+    labels = set(hs) | set(js)
+    p_e = sum((hs.count(lbl) / n) * (js.count(lbl) / n) for lbl in labels)
+    if p_e >= 1.0:
+        return 1.0 if p_o >= 1.0 else 0.0
+    return round((p_o - p_e) / (1.0 - p_e), 4)
 
 
 def _ranks(values: list[float]) -> list[float]:
@@ -59,17 +75,21 @@ def compute_calibration(
     """Compute exact match, within-1 accuracy, and Spearman correlation."""
     n = min(len(human_scores), len(judge_scores))
     if n == 0:
-        return CalibrationReport(count=0, exact_match=0.0, within_1=0.0, spearman=0.0, trusted=False)
+        return CalibrationReport(
+            count=0, exact_match=0.0, within_1=0.0, spearman=0.0, cohens_kappa=0.0, trusted=False
+        )
     hs = human_scores[:n]
     js = judge_scores[:n]
     exact = sum(1 for a, b in zip(hs, js, strict=True) if round(a) == round(b)) / n
     within1 = sum(1 for a, b in zip(hs, js, strict=True) if abs(a - b) <= 1.0) / n
     rho = spearman_correlation(hs, js)
+    kappa = cohens_kappa(hs, js)
     return CalibrationReport(
         count=n,
         exact_match=round(exact, 4),
         within_1=round(within1, 4),
         spearman=rho,
+        cohens_kappa=kappa,
         trusted=(within1 >= within_1_threshold),
     )
 
