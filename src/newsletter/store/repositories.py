@@ -283,22 +283,26 @@ def find_nearest_thread(
     *,
     window_days: int = 30,
     database_url: str | None = None,
+    conn: Any | None = None,
 ) -> dict[str, Any] | None:
     """Query `threads.centroid` using the pgvector HNSW cosine index within `window_days`."""
     lit = _vec_literal(embedding)
-    with get_connection(database_url) as conn, conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT id, title, source_count, member_count, centroid::text AS centroid_text,
-                   1 - (centroid <=> %s::vector) AS similarity
-            FROM threads
-            WHERE centroid IS NOT NULL
-              AND last_update_at >= NOW() - make_interval(days => %s)
-            ORDER BY centroid <=> %s::vector
-            LIMIT 1
-            """,
-            (lit, window_days, lit),
-        )
+    sql = """
+        SELECT id, title, source_count, member_count, centroid::text AS centroid_text,
+               1 - (centroid <=> %s::vector) AS similarity
+        FROM threads
+        WHERE centroid IS NOT NULL
+          AND last_update_at >= NOW() - make_interval(days => %s)
+        ORDER BY centroid <=> %s::vector
+        LIMIT 1
+    """
+    if conn is not None:
+        with conn.cursor() as cur:
+            cur.execute(sql, (lit, window_days, lit))
+            row = cur.fetchone()
+            return dict(row) if row else None
+    with get_connection(database_url) as c, c.cursor() as cur:
+        cur.execute(sql, (lit, window_days, lit))
         row = cur.fetchone()
         return dict(row) if row else None
 
@@ -319,30 +323,47 @@ def create_thread_with_article(
     embedding: list[float],
     source: str,
     database_url: str | None = None,
+    conn: Any | None = None,
 ) -> str:
-    """Create a new thread row and link the article to it."""
+    """Create a new thread row, register distinct outlet in `thread_sources`, and link the article."""
     lit = _vec_literal(embedding)
-    with get_connection(database_url) as conn, conn.cursor() as cur:
-        cur.execute(
-            """
-            INSERT INTO threads (title, centroid, source_count, member_count, last_update_at)
-            VALUES (%s, %s::vector, 1, 1, NOW())
-            RETURNING id
-            """,
-            (title, lit),
-        )
-        thread_id = str(cur.fetchone()["id"])
-        cur.execute("UPDATE articles SET thread_id = %s WHERE id = %s", (thread_id, article_id))
-        cur.execute(
-            """
-            INSERT INTO thread_events (thread_id, article_id, what_changed, is_novel)
-            VALUES (%s, %s, %s, TRUE)
-            ON CONFLICT (thread_id, article_id) DO NOTHING
-            """,
-            (thread_id, article_id, f"First report from {source}: {title}"),
-        )
-        conn.commit()
-    return thread_id
+
+    def _run(c: Any) -> str:
+        with c.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO threads (title, centroid, source_count, member_count, last_update_at)
+                VALUES (%s, %s::vector, 1, 1, NOW())
+                RETURNING id
+                """,
+                (title, lit),
+            )
+            thread_id = str(cur.fetchone()["id"])
+            cur.execute("UPDATE articles SET thread_id = %s WHERE id = %s", (thread_id, article_id))
+            cur.execute(
+                """
+                INSERT INTO thread_sources (thread_id, source_name)
+                VALUES (%s, %s)
+                ON CONFLICT (thread_id, source_name) DO NOTHING
+                """,
+                (thread_id, source),
+            )
+            cur.execute(
+                """
+                INSERT INTO thread_events (thread_id, article_id, what_changed, is_novel)
+                VALUES (%s, %s, %s, TRUE)
+                ON CONFLICT (thread_id, article_id) DO NOTHING
+                """,
+                (thread_id, article_id, f"First report from {source}: {title}"),
+            )
+        return thread_id
+
+    if conn is not None:
+        return _run(conn)
+    with get_connection(database_url) as c:
+        tid = _run(c)
+        c.commit()
+    return tid
 
 
 def attach_article_to_thread(
@@ -353,42 +374,73 @@ def attach_article_to_thread(
     new_member_count: int,
     what_changed: str,
     is_novel: bool,
+    source: str = "",
     database_url: str | None = None,
-) -> None:
-    """Attach an article to an existing thread with an exact running-mean centroid update."""
+    conn: Any | None = None,
+) -> int:
+    """Attach an article to an existing thread; corroboration = DISTINCT outlets in `thread_sources`."""
     lit = _vec_literal(new_centroid)
-    with get_connection(database_url) as conn, conn.cursor() as cur:
-        cur.execute(
-            """
-            UPDATE threads
-            SET centroid = %s::vector,
-                member_count = %s,
-                source_count = source_count + 1,
-                last_update_at = NOW()
-            WHERE id = %s
-            """,
-            (lit, new_member_count, thread_id),
-        )
-        cur.execute("UPDATE articles SET thread_id = %s WHERE id = %s", (thread_id, article_id))
-        cur.execute(
-            """
-            INSERT INTO thread_events (thread_id, article_id, what_changed, is_novel)
-            VALUES (%s, %s, %s, %s)
-            ON CONFLICT (thread_id, article_id) DO UPDATE SET
-                what_changed = EXCLUDED.what_changed,
-                is_novel = EXCLUDED.is_novel
-            """,
-            (thread_id, article_id, what_changed, is_novel),
-        )
-        conn.commit()
+
+    def _run(c: Any) -> int:
+        with c.cursor() as cur:
+            if source:
+                cur.execute(
+                    """
+                    INSERT INTO thread_sources (thread_id, source_name)
+                    VALUES (%s, %s)
+                    ON CONFLICT (thread_id, source_name) DO NOTHING
+                    """,
+                    (thread_id, source),
+                )
+            cur.execute(
+                "SELECT COUNT(*)::int AS cnt FROM thread_sources WHERE thread_id = %s",
+                (thread_id,),
+            )
+            distinct_cnt = int(cur.fetchone()["cnt"]) or 1
+            cur.execute(
+                """
+                UPDATE threads
+                SET centroid = %s::vector,
+                    member_count = %s,
+                    source_count = %s,
+                    last_update_at = NOW()
+                WHERE id = %s
+                """,
+                (lit, new_member_count, distinct_cnt, thread_id),
+            )
+            cur.execute("UPDATE articles SET thread_id = %s WHERE id = %s", (thread_id, article_id))
+            cur.execute(
+                """
+                INSERT INTO thread_events (thread_id, article_id, what_changed, is_novel)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (thread_id, article_id) DO UPDATE SET
+                    what_changed = EXCLUDED.what_changed,
+                    is_novel = EXCLUDED.is_novel
+                """,
+                (thread_id, article_id, what_changed, is_novel),
+            )
+        return distinct_cnt
+
+    if conn is not None:
+        return _run(conn)
+    with get_connection(database_url) as c:
+        distinct_cnt = _run(c)
+        c.commit()
+    return distinct_cnt
 
 
-def fetch_thread_events(thread_id: str, database_url: str | None = None) -> list[dict[str, Any]]:
-    with get_connection(database_url) as conn, conn.cursor() as cur:
-        cur.execute(
-            "SELECT event_date, what_changed, is_novel FROM thread_events WHERE thread_id = %s ORDER BY event_date ASC",
-            (thread_id,),
-        )
+def fetch_thread_events(
+    thread_id: str,
+    database_url: str | None = None,
+    conn: Any | None = None,
+) -> list[dict[str, Any]]:
+    sql = "SELECT event_date, what_changed, is_novel FROM thread_events WHERE thread_id = %s ORDER BY event_date ASC"
+    if conn is not None:
+        with conn.cursor() as cur:
+            cur.execute(sql, (thread_id,))
+            return [dict(r) for r in cur.fetchall()]
+    with get_connection(database_url) as c, c.cursor() as cur:
+        cur.execute(sql, (thread_id,))
         return [dict(r) for r in cur.fetchall()]
 
 

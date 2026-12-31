@@ -37,7 +37,6 @@ from newsletter.rag.embeddings import (
     Embedder,
     article_embedding_text,
     build_google_embedder,
-    fallback_hash_embedding,
     running_mean_vector,
 )
 from newsletter.rag.novelty import check_article_novelty
@@ -457,7 +456,7 @@ def run_daily_from_db(
     repo_model_cap = int(pipe_cfg.get("repo_model_cap", 2))
     date_str = datetime.now(UTC).strftime("%Y-%m-%d")
     llm = client or LLMClient(settings=settings)
-    emb_client = embedder or build_google_embedder(settings, task_type="retrieval_document")
+    emb_client = embedder or build_google_embedder(settings, task_type="clustering")
     robots = RobotsChecker(settings.bot_user_agent)
 
     total_in_window, per_source_counts = count_articles_in_window(lookback_hours=settings.lookback_hours)
@@ -483,66 +482,90 @@ def run_daily_from_db(
         article_embedding_text(str(a.get("title", "")), str(a.get("summary_raw", "")), str(a.get("content", "")))
         for a in articles
     ]
+    # Never store hash-fallback vectors in threads.centroid; skip clustering if embeddings fail.
+    embeddings_ok = True
+    vectors: list[list[float]] = []
     try:
         vectors = emb_client.embed_documents(emb_texts)
     except Exception as exc:
-        logger.warning("Embedding API failed (%s); falling back to hash embeddings.", exc)
-        vectors = [fallback_hash_embedding(t, settings.embedding_dimensions) for t in emb_texts]
+        embeddings_ok = False
+        logger.warning("Embedding API failed (%s); skipping thread clustering for this run (no hash vectors stored).", exc)
 
-    # 2. Cluster into threads via pgvector HNSW + running-mean centroid + novelty check
+    # 2. Cluster into threads via pgvector HNSW (dry_run rolls back ALL thread/signal writes!)
+    from newsletter.store.db import get_connection
     from newsletter.store.repositories import find_nearest_thread
 
     novel_candidates: list[dict[str, Any]] = []
-    for art, vec in zip(articles, vectors, strict=True):
-        aid = str(art["id"])
-        nearest = find_nearest_thread(vec, window_days=30)
-        if nearest and float(nearest["similarity"]) >= settings.thread_threshold:
-            tid = str(nearest["id"])
-            sim = float(nearest["similarity"])
-            if sim >= 0.96:
-                # Deterministic fast-path: near-identical duplicate costs 0 LLM calls.
-                what_changed = "Near-identical follow-up skipped deterministically."
-                is_novel = False
-            else:
-                prior_events = fetch_thread_events(tid)
-                nov = check_article_novelty(
-                    thread_title=str(nearest["title"]),
-                    prior_events=prior_events,
-                    article_title=str(art["title"]),
-                    article_source=str(art["source"]),
-                    article_date=date_str,
-                    article_text=str(art.get("content") or art.get("summary_raw") or ""),
-                    client=llm,
-                )
-                what_changed = nov.what_changed
-                is_novel = nov.is_novel
-            prev_centroid = parse_vec_literal(nearest.get("centroid_text"))
-            prev_count = int(nearest.get("member_count") or 1)
-            new_centroid = running_mean_vector(prev_centroid, prev_count, vec) if prev_centroid else vec
-            attach_article_to_thread(
-                thread_id=tid,
-                article_id=aid,
-                new_centroid=new_centroid,
-                new_member_count=prev_count + 1,
-                what_changed=what_changed,
-                is_novel=is_novel,
-            )
-            art["thread_id"] = tid
-            art["is_novel"] = is_novel
-            art["source_count"] = int(nearest.get("source_count") or 1) + 1
-            if is_novel:
-                novel_candidates.append(art)
-        else:
-            tid = create_thread_with_article(
-                article_id=aid,
-                title=str(art["title"]),
-                embedding=vec,
-                source=str(art["source"]),
-            )
-            art["thread_id"] = tid
+    if not embeddings_ok:
+        novel_candidates = [art for art in articles if not art.get("thread_id")]
+        for art in novel_candidates:
             art["is_novel"] = True
             art["source_count"] = 1
-            novel_candidates.append(art)
+    else:
+        with get_connection(settings.database_url) as tx_conn:
+            try:
+                for art, vec in zip(articles, vectors, strict=True):
+                    if art.get("thread_id"):
+                        continue
+                    aid = str(art["id"])
+                    src_name = str(art["source"])
+                    nearest = find_nearest_thread(vec, window_days=30, conn=tx_conn)
+                    if nearest and float(nearest["similarity"]) >= settings.thread_threshold:
+                        tid = str(nearest["id"])
+                        sim = float(nearest["similarity"])
+                        if sim >= 0.96:
+                            what_changed = "Near-identical follow-up skipped deterministically."
+                            is_novel = False
+                        else:
+                            prior_events = fetch_thread_events(tid, conn=tx_conn)
+                            nov = check_article_novelty(
+                                thread_title=str(nearest["title"]),
+                                prior_events=prior_events,
+                                article_title=str(art["title"]),
+                                article_source=src_name,
+                                article_date=date_str,
+                                article_text=str(art.get("content") or art.get("summary_raw") or ""),
+                                client=llm,
+                            )
+                            what_changed = nov.what_changed
+                            is_novel = nov.is_novel
+                        prev_centroid = parse_vec_literal(nearest.get("centroid_text"))
+                        prev_count = int(nearest.get("member_count") or 1)
+                        new_centroid = running_mean_vector(prev_centroid, prev_count, vec) if prev_centroid else vec
+                        distinct_sources = attach_article_to_thread(
+                            thread_id=tid,
+                            article_id=aid,
+                            new_centroid=new_centroid,
+                            new_member_count=prev_count + 1,
+                            what_changed=what_changed,
+                            is_novel=is_novel,
+                            source=src_name,
+                            conn=tx_conn,
+                        )
+                        art["thread_id"] = tid
+                        art["is_novel"] = is_novel
+                        art["source_count"] = distinct_sources
+                        if is_novel:
+                            novel_candidates.append(art)
+                    else:
+                        tid = create_thread_with_article(
+                            article_id=aid,
+                            title=str(art["title"]),
+                            embedding=vec,
+                            source=src_name,
+                            conn=tx_conn,
+                        )
+                        art["thread_id"] = tid
+                        art["is_novel"] = True
+                        art["source_count"] = 1
+                        novel_candidates.append(art)
+                if dry_run:
+                    tx_conn.rollback()
+                else:
+                    tx_conn.commit()
+            except Exception:
+                tx_conn.rollback()
+                raise
 
     # 3. Balanced deterministic pre-filter (0 LLM calls) -> 1 compact ranking call -> split Impact/Signal
     novel_candidates = pre_filter_candidates(novel_candidates, primary_domains, limit=20)
@@ -595,7 +618,7 @@ def run_daily_from_db(
     enriched_items: list[dict[str, Any]] = []
     for art in top_items:
         aid = str(art["id"])
-        tid = str(art["thread_id"])
+        tid = str(art.get("thread_id") or "")
         artifacts = artifacts_by_id[aid]
         ev = ev_map.get(aid)
         has_primary = is_primary_source(str(art["url"]), primary_domains) or any(
@@ -611,16 +634,17 @@ def run_daily_from_db(
             rationale=str(ev.rationale) if ev else "",
             signal_cfg=signal_cfg,
         )
-        save_signal_and_claims(
-            thread_id=tid,
-            article_id=aid,
-            run_date=date_str,
-            score=sig.score,
-            label=sig.label,
-            components=sig.components,
-            rationale=sig.rationale,
-            claims=[c.model_dump() for c in ev.claims] if ev else [],
-        )
+        if not dry_run and art.get("thread_id"):
+            save_signal_and_claims(
+                thread_id=tid,
+                article_id=aid,
+                run_date=date_str,
+                score=sig.score,
+                label=sig.label,
+                components=sig.components,
+                rationale=sig.rationale,
+                claims=[c.model_dump() for c in ev.claims] if ev else [],
+            )
         art["signal_score"] = sig.score
         art["signal_label"] = sig.label
         art["receipt_urls"] = [str(a["url"]) for a in artifacts if a.get("verified")]
