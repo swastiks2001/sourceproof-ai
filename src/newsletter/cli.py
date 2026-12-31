@@ -602,31 +602,49 @@ def subscribers_remove(email: str) -> None:
     console.print(f"[yellow]Unsubscribed:[/yellow] {email}")
 
 
+@app.command("run-daily")
+def run_daily_cmd(
+    dry_run: bool = typer.Option(True, "--dry-run/--no-dry-run", help="Run full DB pipeline without sending email."),
+    limit: int = typer.Option(40, "--limit", help="Max recent articles to process."),
+) -> None:
+    """Run the real end-to-end daily issue pipeline from Postgres."""
+    from newsletter.pipeline import run_daily_from_db
+
+    res = run_daily_from_db(dry_run=dry_run, limit=limit)
+    console.print(
+        f"[green]run-daily complete:[/green] status={res['status']} "
+        f"overall={res['overall_score']} llm_calls={res['llm_calls']} "
+        f"newsletter_id={res['newsletter_id']}"
+    )
+
+
 @app.command("weekly")
 def weekly_cmd(dry_run: bool = typer.Option(True, "--dry-run/--no-dry-run")) -> None:
-    """Render the Sunday weekly edition (Hindsight, Promise Ledger, Top Threads)."""
+    """Render the Sunday weekly edition using REAL hindsight, promises, and top threads from Postgres."""
     from newsletter.memory.hindsight import compare_loudest_vs_adopted
+    from newsletter.store.repositories import fetch_weekly_intelligence
     from newsletter.weekly import render_weekly_edition
 
     settings = get_settings()
+    data = fetch_weekly_intelligence()
+    grouped: dict[str, list[dict]] = {"kept": [], "overdue": [], "open": [], "broken": []}
+    for p in data["promises"]:
+        grouped.setdefault(str(p.get("status", "open")), []).append(p)
+
     html, text = render_weekly_edition(
-        loudest_vs_adopted=compare_loudest_vs_adopted(
-            [
-                {"title": "Sample Hyped Launch", "launch_score": 88, "hindsight_score": 18},
-                {"title": "Sample Quiet Repo", "launch_score": 32, "hindsight_score": 86},
-            ]
-        ),
-        promise_summary={"kept": [], "overdue": [], "open": [], "broken": []},
-        top_threads=[],
+        loudest_vs_adopted=compare_loudest_vs_adopted(data["hindsight"]),
+        promise_summary=grouped,
+        top_threads=data["top_threads"],
     )
     settings.out_dir.mkdir(parents=True, exist_ok=True)
     html_path = settings.out_dir / "weekly-preview.html"
     txt_path = settings.out_dir / "weekly-preview.txt"
     html_path.write_text(html, encoding="utf-8")
     txt_path.write_text(text, encoding="utf-8")
-    console.print(f"[green]Weekly edition rendered:[/green] {html_path}")
-    if not dry_run:
-        console.print("[yellow]Set SEND_ENABLED=true and wire live DB queries in Actions.[/yellow]")
+    console.print(
+        f"[green]Weekly edition rendered from DB:[/green] {html_path} "
+        f"(hindsight={len(data['hindsight'])}, promises={len(data['promises'])}, threads={len(data['top_threads'])})"
+    )
 
 
 @promises_app.command("list")
@@ -652,14 +670,31 @@ def promises_list(status: str = typer.Option("", "--status", help="Filter: open|
 
 
 @app.command("improve")
-def improve_cmd(dry_run: bool = typer.Option(True, "--dry-run/--no-dry-run")) -> None:
-    """Run the weekly self-improvement analyzer and guardrail check."""
+def improve_cmd(
+    dry_run: bool = typer.Option(True, "--dry-run/--no-dry-run"),
+    repo: str = typer.Option("swastiks2001/sourceproof-ai", "--repo"),
+) -> None:
+    """Run the weekly self-improvement analyzer over REAL 4-week DB history and optionally open a PR."""
     from newsletter.agents.improver.analyze import analyze_history
+    from newsletter.agents.improver.pull_request import open_improvement_pr
+    from newsletter.store.repositories import fetch_improver_history
 
+    settings = get_settings()
+    history = fetch_improver_history(days=28)
     diag = analyze_history(
-        eval_items=[],
-        source_health=[],
-        hindsight_pairs=[],
-        reader_feedback=[],
+        eval_items=history["eval_items"],
+        source_health=history["source_health"],
+        hindsight_pairs=history["hindsight_pairs"],
+        reader_feedback=history["reader_feedback"],
     )
     console.print(f"[green]Improver analysis complete (dry_run={dry_run}):[/green] {diag}")
+    if not dry_run and diag["top_failure_tags"] and settings.github_token:
+        top_tag, count = diag["top_failure_tags"][0]
+        pr = open_improvement_pr(
+            repo_full_name=repo,
+            head_branch=f"improver/{top_tag}",
+            title=f"improver: address recurring {top_tag} ({count} hits in 28d)",
+            body=f"Automated diagnosis (never auto-merged):\n\n```json\n{diag}\n```",
+            github_token=settings.github_token,
+        )
+        console.print(f"[green]Opened PR:[/green] {pr.get('html_url')}")
