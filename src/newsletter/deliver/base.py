@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class EmailPayload:
-    """Single transactional email payload with HTML, plain-text, and unsubscribe headers."""
+    """Single transactional email payload with HTML, plain-text, and RFC 8058 unsubscribe headers."""
 
     to_email: str
     subject: str
@@ -16,6 +16,7 @@ class EmailPayload:
     text_body: str
     from_email: str
     unsubscribe_url: str | None = None
+    unsubscribe_mailto: str | None = None
 
 
 class EmailSender(ABC):

@@ -1,32 +1,25 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
+const supabaseUrl = import.meta.env.PUBLIC_SUPABASE_URL || "";
+const supabaseAnon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY || "";
 ---
 <BaseLayout title="Unsubscribe">
   <section class="container">
-    <!-- Friendly magic-link fallback when token missing or invalid -->
     <div class="card form-card" id="unsub-magic" style="display:none;">
       <div class="mono muted">UNSUBSCRIBE</div>
       <h1 style="margin:8px 0;">Looking to unsubscribe?</h1>
       <p class="muted">Use the one-click Unsubscribe link at the bottom of any issue, or enter your email and we’ll send you a fresh management link.</p>
-      <form id="unsub-magic-form">
-        <div class="field">
-          <label for="um-email">Email address</label>
-          <input id="um-email" type="email" required placeholder="you@company.com" />
-        </div>
-        <button class="btn btn-primary" type="submit">Send fresh link &rarr;</button>
-      </form>
-      <div id="um-toast" class="toast" role="status">If that email is subscribed, we sent a fresh link to your inbox.</div>
+      <div id="um-toast" class="toast" role="status"></div>
     </div>
 
-    <!-- Instant one-click unsubscribe confirmation -->
     <div class="card form-card" id="unsub-done" style="display:none;">
       <span class="chip chip-verified">Processed immediately</span>
       <h1 style="margin:10px 0 8px;">You’re unsubscribed.</h1>
       <p class="muted">You won’t receive any more issues. Changed your mind?</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 22px;">
-        <button class="btn btn-secondary" type="button" data-alt="Switched to weekly edition.">Switch to weekly instead</button>
-        <button class="btn btn-secondary" type="button" data-alt="Paused for 30 days.">Pause 30 days</button>
-        <button class="btn btn-primary" type="button" data-alt="Welcome back — you are resubscribed.">Resubscribe</button>
+        <button class="btn btn-secondary" type="button" id="btn-weekly">Switch to weekly instead</button>
+        <button class="btn btn-secondary" type="button" id="btn-pause">Pause 30 days</button>
+        <button class="btn btn-primary" type="button" id="btn-resub">Resubscribe</button>
       </div>
       <div id="alt-toast" class="toast" role="status"></div>
 
@@ -40,24 +33,72 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       </fieldset>
     </div>
   </section>
-  <script is:inline>
-    const qs = new URLSearchParams(window.location.search);
-    const token = qs.get("t") || qs.get("token");
-    if (token && token.length >= 16) {
-      document.getElementById("unsub-done").style.display = "block";
-    } else {
-      document.getElementById("unsub-magic").style.display = "block";
-    }
-    document.querySelectorAll("[data-alt]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const toast = document.getElementById("alt-toast");
-        toast.textContent = btn.getAttribute("data-alt");
-        toast.classList.add("show");
+  <script is:inline define:vars={{ supabaseUrl, supabaseAnon }}>
+    const token = new URLSearchParams(window.location.search).get("t") || "";
+    const showToast = (id, text, isErr = false) => {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.style.background = isErr ? "#FEE2E2" : "";
+      el.style.color = isErr ? "#7F1D1D" : "";
+      el.classList.add("show");
+    };
+    async function callRpc(name, args) {
+      if (!supabaseUrl || !supabaseAnon) throw new Error("Unsubscribe backend is not configured yet.");
+      const resp = await fetch(`${supabaseUrl}/rest/v1/rpc/${name}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: supabaseAnon,
+          Authorization: `Bearer ${supabaseAnon}`,
+        },
+        body: JSON.stringify(args),
       });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.message || data.error || `RPC error (${resp.status})`);
+      return data;
+    }
+
+    (async () => {
+      if (!token) {
+        document.getElementById("unsub-magic").style.display = "block";
+        return;
+      }
+      try {
+        const res = await callRpc("unsubscribe_v2", { p_token: token });
+        if (!res.ok) {
+          document.getElementById("unsub-magic").style.display = "block";
+          showToast("um-toast", "That unsubscribe link is invalid or expired.", true);
+          return;
+        }
+        document.getElementById("unsub-done").style.display = "block";
+      } catch (err) {
+        document.getElementById("unsub-magic").style.display = "block";
+        showToast("um-toast", err.message, true);
+      }
+    })();
+
+    document.getElementById("btn-resub").addEventListener("click", async () => {
+      try {
+        const r = await callRpc("resubscribe_by_token", { p_token: token });
+        if (!r.ok) throw new Error(r.error || "Unable to resubscribe.");
+        showToast("alt-toast", r.message);
+      } catch (e) { showToast("alt-toast", e.message, true); }
     });
-    document.getElementById("unsub-magic-form").addEventListener("submit", (e) => {
-      e.preventDefault();
-      document.getElementById("um-toast").classList.add("show");
+    document.getElementById("btn-pause").addEventListener("click", async () => {
+      try {
+        await callRpc("resubscribe_by_token", { p_token: token });
+        const r = await callRpc("update_preferences_v2", { p_token: token, p_persona: "engineer", p_pause_days: 30, p_pause_action: "30" });
+        if (!r.ok) throw new Error(r.error || "Unable to pause.");
+        showToast("alt-toast", "Paused for 30 days.");
+      } catch (e) { showToast("alt-toast", e.message, true); }
+    });
+    document.getElementById("btn-weekly").addEventListener("click", async () => {
+      try {
+        await callRpc("resubscribe_by_token", { p_token: token });
+        const r = await callRpc("update_preferences_v2", { p_token: token, p_persona: "engineer", p_frequency: "weekly", p_pause_action: "keep" });
+        if (!r.ok) throw new Error(r.error || "Unable to switch to weekly.");
+        showToast("alt-toast", "Switched to weekly edition.");
+      } catch (e) { showToast("alt-toast", e.message, true); }
     });
   </script>
 </BaseLayout>
