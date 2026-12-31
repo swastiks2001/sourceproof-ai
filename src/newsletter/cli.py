@@ -422,11 +422,14 @@ def threads_show(thread_id: str) -> None:
 @eval_app.command("calibrate")
 def eval_calibrate(
     dataset: str = typer.Option("evals/datasets/human_labels.jsonl", "--dataset"),
+    live: bool = typer.Option(False, "--live", help="Re-run the active judge role against the dataset."),
 ) -> None:
-    """Measure judge agreement against human-scored labels."""
+    """Measure judge agreement (exact, within-1, Spearman, Cohen's kappa) vs human labels."""
     from pathlib import Path
 
     from newsletter.evals.calibration import compute_calibration, load_human_labels
+    from newsletter.evals.judge import judge_items_batch
+    from newsletter.llm.client import LLMClient
 
     rows = load_human_labels(Path(dataset))
     if not rows:
@@ -434,13 +437,23 @@ def eval_calibrate(
         raise typer.Exit(code=1)
 
     human = [float(r["human_faithfulness"]) for r in rows]
-    judge = [float(r["judge_faithfulness"]) for r in rows]
+    if live:
+        llm = LLMClient()
+        scores = judge_items_batch(rows, client=llm)
+        score_map = {s.article_id: float(s.faithfulness) for s in scores}
+        judge = [score_map.get(str(r.get("article_id", "")), 1.0) for r in rows]
+    else:
+        judge = [float(r["judge_faithfulness"]) for r in rows]
+
     rep = compute_calibration(human, judge)
     status = "[green]TRUSTED[/green]" if rep.trusted else "[red]UNTRUSTED (< 80% within-1)[/red]"
     console.print(
-        f"Calibration ({rep.count} items): exact={rep.exact_match:.2%}, "
-        f"within_1={rep.within_1:.2%}, spearman={rep.spearman:.3f} -> {status}"
+        f"Calibration ({rep.count} items, live={live}): exact={rep.exact_match:.2%}, "
+        f"within_1={rep.within_1:.2%}, spearman={rep.spearman:.3f}, "
+        f"kappa={rep.cohens_kappa:.3f} -> {status}"
     )
+    if not rep.trusted:
+        raise typer.Exit(code=1)
 
 
 @eval_app.command("run")
