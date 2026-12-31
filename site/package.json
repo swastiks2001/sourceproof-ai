@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.2.1",
-    "astro": "^5.1.0",
+    "astro": "^7.5.3",
     "js-yaml": "^4.1.0"
   }
 }
