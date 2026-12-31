@@ -203,28 +203,56 @@ class LLMClient:
                 f"MAX_LLM_CALLS_PER_RUN ({self.tracker.max_calls}) reached before calling role '{role}'."
             )
 
-        start = time.perf_counter()
-        try:
-            result = self._invoke_once(role_cfg, system, user, schema)
-            elapsed_ms = (time.perf_counter() - start) * 1000
-            self.tracker.record(role, elapsed_ms)
-            logger.debug("LLM call ok role=%s model=%s latency_ms=%.1f", role, role_cfg.model, elapsed_ms)
-            return result
-        except Exception as exc:
-            self.tracker.record_error(role)
-            fallback = self.router.get_fallback(role) if allow_fallback else None
-            if fallback is None or not self.tracker.can_call(1):
-                raise
-            logger.warning(
-                "LLM role=%s (%s) failed (%s); falling back to role=%s (%s)",
-                role,
-                role_cfg.model,
-                exc,
-                fallback.role,
-                fallback.model,
-            )
-            fb_start = time.perf_counter()
-            result = self._invoke_once(fallback, system, user, schema)
-            elapsed_ms = (time.perf_counter() - fb_start) * 1000
-            self.tracker.record(fallback.role, elapsed_ms, fallback_used=True)
-            return result
+        # Try primary role, then walk the fallback chain (cycle-guarded) so daily 20-RPD caps
+        # on Flash models gracefully degrade to Flash-Lite without crashing the run.
+        visited: set[str] = {role}
+        current_role = role
+        last_exc: Exception | None = None
+
+        while True:
+            cfg = self.router.get(current_role)
+            is_fallback = current_role != role
+            if not cfg.enabled or not cfg.model:
+                break
+            if not self.tracker.can_call(1):
+                if last_exc is not None:
+                    raise last_exc
+                raise BudgetExceededError(
+                    f"MAX_LLM_CALLS_PER_RUN ({self.tracker.max_calls}) reached before calling role '{current_role}'."
+                )
+
+            start = time.perf_counter()
+            try:
+                result = self._invoke_once(cfg, system, user, schema)
+                elapsed_ms = (time.perf_counter() - start) * 1000
+                self.tracker.record(current_role, elapsed_ms, fallback_used=is_fallback)
+                logger.debug(
+                    "LLM call ok role=%s model=%s latency_ms=%.1f fallback=%s",
+                    current_role,
+                    cfg.model,
+                    elapsed_ms,
+                    is_fallback,
+                )
+                return result
+            except Exception as exc:
+                self.tracker.record_error(current_role)
+                last_exc = exc
+                if not allow_fallback:
+                    raise
+                nxt = self.router.get_fallback(current_role)
+                if nxt is None or nxt.role in visited:
+                    raise
+                logger.warning(
+                    "LLM role=%s (%s) failed (%s); falling back to role=%s (%s)",
+                    current_role,
+                    cfg.model,
+                    exc,
+                    nxt.role,
+                    nxt.model,
+                )
+                visited.add(nxt.role)
+                current_role = nxt.role
+
+        if last_exc is not None:
+            raise last_exc
+        raise RuntimeError(f"No enabled model available for role '{role}'.")
