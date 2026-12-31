@@ -113,6 +113,17 @@ uv run newsletter ask "your question"   # Cited RAG Q&A over archive
 
 ---
 
+## Deliverability (Custom Domain: SPF / DKIM / DMARC)
+
+Gmail SMTP works for small personal tests. Before sending to a public list, configure a custom sending domain on **Brevo**, **Resend**, or **Amazon SES** free tiers and publish these DNS records:
+
+- **SPF (TXT `@`):** authorize your provider (e.g. `v=spf1 include:spf.brevo.com ~all` or provider-specified value).
+- **DKIM (TXT/CNAME):** add the exact cryptographic key records issued by Brevo / Resend / SES.
+- **DMARC (TXT `_dmarc`):** start with `v=DMARC1; p=none; rua=mailto:dmarc@yourdomain.com`, then tighten to `p=quarantine` / `p=reject` after verifying alignment.
+- **Bounces & Complaints:** add hard-bounced or complained addresses to the `suppressions` table (`006_suppressions.sql`) — `send_to_subscribers` always skips suppressed emails.
+
+---
+
 ## Troubleshooting
 
 - **Supabase IPv6 error on GitHub Actions:** Always use the **Session Pooler** URI (`*.pooler.supabase.com:5432`, username `postgres.<ref>`), never the Direct connection host (`db.<ref>.supabase.co`).
