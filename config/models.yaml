@@ -14,7 +14,7 @@ roles:
     max_output_tokens: 4096
     max_calls_per_run: 20
     min_interval_seconds: 0.0
-    fallback_role: judge
+    fallback_role: writer
     enabled: true
     description: "High-volume triage, ranking, batched extraction & lenses (~500 free RPD)."
 
@@ -26,37 +26,37 @@ roles:
     max_output_tokens: 4096
     max_calls_per_run: 20
     min_interval_seconds: 0.0
-    fallback_role: judge
+    fallback_role: writer
     enabled: true
     description: "Batched novelty, claims, promises & signal evidence extraction (~500 free RPD)."
 
   writer:
     provider: google
-    model: gemini-3.8-flash
+    model: gemini-3.1-flash-lite
     temperature: 0.3
     thinking_budget: null
     max_output_tokens: 6144
-    max_calls_per_run: 4
-    min_interval_seconds: 12.0
+    max_calls_per_run: 8
+    min_interval_seconds: 4.0
     fallback_role: judge
     enabled: true
-    description: "Batched blurbs & editor copy (20 free RPD; capped at 4/run, paced for 5 RPM)."
+    description: "Batched blurbs & editor copy (independent free Lite bucket; 200 OK verified)."
 
   reviser:
     provider: google
-    model: gemini-3.6-flash
+    model: gemini-3.1-flash-lite
     temperature: 0.2
     thinking_budget: null
     max_output_tokens: 4096
     max_calls_per_run: 4
-    min_interval_seconds: 12.0
+    min_interval_seconds: 4.0
     fallback_role: ranker
     enabled: true
-    description: "Batched revision of failing items (20 free RPD; capped at 4/run)."
+    description: "Batched revision of failing items (independent free Lite bucket)."
 
   judge:
     provider: google
-    model: gemini-3.6-flash
+    model: gemini-2.5-flash
     temperature: 0.0
     thinking_budget: null
     max_output_tokens: 6144
@@ -64,7 +64,7 @@ roles:
     min_interval_seconds: 12.0
     fallback_role: ranker
     enabled: true
-    description: "Single-pass batched LLM-as-a-judge (20 free RPD; capped at 4/run)."
+    description: "Single-pass batched LLM-as-a-judge (stronger full Flash tier; independent free bucket)."
 
   judge_2:
     provider: groq
@@ -81,7 +81,7 @@ roles:
 
   improver:
     provider: google
-    model: gemini-3.6-flash
+    model: gemini-2.5-flash
     temperature: 0.2
     thinking_budget: null
     max_output_tokens: 8192
@@ -89,7 +89,7 @@ roles:
     min_interval_seconds: 12.0
     fallback_role: ranker
     enabled: true
-    description: "Weekly self-improvement agent (long context)."
+    description: "Weekly self-improvement agent (long context, independent free Flash bucket)."
 
   illustrator:
     provider: google
