@@ -11,7 +11,7 @@
   "stories": [
     {
       "id": "c4b2cfe6-981b-47d6-ac15-bf1f7186bb6e",
-      "title": "GitHub: firecrawl/firecrawl",
+      "title": "Firecrawl turns JavaScript-heavy sites into clean Markdown for AI agents",
       "category": "Open Source",
       "signalScore": 79,
       "signalLabel": "Shipped & verifiable",
@@ -19,14 +19,33 @@
       "lensEngineer": "Integrate local, self-hosted, or cloud web-scraping infrastructure to feed agents clean Markdown from JavaScript-heavy sites.",
       "receipts": [
         {
-          "label": "Source",
+          "label": "GitHub",
           "url": "https://github.com/firecrawl/firecrawl"
+        }
+      ],
+      "url": "https://github.com/firecrawl/firecrawl",
+      "lenses": {
+        "engineer": "Integrate local, self-hosted, or cloud web-scraping infrastructure to feed agents clean Markdown from JavaScript-heavy sites."
+      },
+      "repoMeta": {
+        "full_name": "firecrawl/firecrawl",
+        "stars": 226833,
+        "license": "AGPL-3.0",
+        "language": "TypeScript",
+        "latest_release_tag": "v2.11.0",
+        "latest_release_at": "2026-06-19T15:09:30Z"
+      },
+      "artifacts": [
+        {
+          "kind": "repo",
+          "url": "https://github.com/firecrawl/firecrawl",
+          "verified": true
         }
       ]
     },
     {
       "id": "de477316-209c-46b0-bf41-541da28e1388",
-      "title": "GitHub: hiyouga/LlamaFactory",
+      "title": "LlamaFactory supports LoRA and QLoRA fine-tuning across GPUs and NPUs",
       "category": "Open Source",
       "signalScore": 67,
       "signalLabel": "Shipped & verifiable",
@@ -34,14 +53,33 @@
       "lensEngineer": "Deploy fine-tuning pipelines using LoRA and QLoRA across diverse hardware backends like AMD GPUs and Ascend NPUs.",
       "receipts": [
         {
-          "label": "Source",
+          "label": "GitHub",
           "url": "https://github.com/hiyouga/LlamaFactory"
+        }
+      ],
+      "url": "https://github.com/hiyouga/LlamaFactory",
+      "lenses": {
+        "engineer": "Deploy fine-tuning pipelines using LoRA and QLoRA across diverse hardware backends like AMD GPUs and Ascend NPUs."
+      },
+      "repoMeta": {
+        "full_name": "hiyouga/LlamaFactory",
+        "stars": 76757,
+        "license": "Apache-2.0",
+        "language": "Python",
+        "latest_release_tag": "v0.9.5",
+        "latest_release_at": "2026-05-30T15:57:58Z"
+      },
+      "artifacts": [
+        {
+          "kind": "repo",
+          "url": "https://github.com/hiyouga/LlamaFactory",
+          "verified": true
         }
       ]
     },
     {
       "id": "10c3cdaf-0829-4641-8cc6-26d18526312c",
-      "title": "GitHub: avibe-bot/avibe",
+      "title": "Avibe runs a local-first AI agent workspace with an on-device vault",
       "category": "Open Source",
       "signalScore": 79,
       "signalLabel": "Shipped & verifiable",
@@ -49,14 +87,33 @@
       "lensEngineer": "Integrate local-first desktop apps with existing AI subscriptions and API keys while securing data in a local vault.",
       "receipts": [
         {
-          "label": "Source",
+          "label": "GitHub",
           "url": "https://github.com/avibe-bot/avibe"
+        }
+      ],
+      "url": "https://github.com/avibe-bot/avibe",
+      "lenses": {
+        "engineer": "Integrate local-first desktop apps with existing AI subscriptions and API keys while securing data in a local vault."
+      },
+      "repoMeta": {
+        "full_name": "avibe-bot/avibe",
+        "stars": 666,
+        "license": "MIT",
+        "language": "Python",
+        "latest_release_tag": "v3.2.14",
+        "latest_release_at": "2026-12-18T16:14:04Z"
+      },
+      "artifacts": [
+        {
+          "kind": "repo",
+          "url": "https://github.com/avibe-bot/avibe",
+          "verified": true
         }
       ]
     },
     {
       "id": "49f1f523-465d-4f82-bcac-807d5cc56623",
-      "title": "GitHub: minipuft/claude-prompts-mcp",
+      "title": "Claude Prompts MCP adds reusable chains and gates for coding agents",
       "category": "Models & Tools",
       "signalScore": 82,
       "signalLabel": "Shipped & verifiable",
@@ -64,14 +121,33 @@
       "lensEngineer": "Manage reusable prompt chains and validation gates via plugins for Claude Code, Cursor, and VS Code.",
       "receipts": [
         {
-          "label": "Source",
+          "label": "GitHub",
           "url": "https://github.com/minipuft/claude-prompts-mcp"
+        }
+      ],
+      "url": "https://github.com/minipuft/claude-prompts-mcp",
+      "lenses": {
+        "engineer": "Manage reusable prompt chains and validation gates via plugins for Claude Code, Cursor, and VS Code."
+      },
+      "repoMeta": {
+        "full_name": "minipuft/claude-prompts-mcp",
+        "stars": 192,
+        "license": "MIT",
+        "language": "TypeScript",
+        "latest_release_tag": "v5.1.1",
+        "latest_release_at": "2026-10-06T22:45:44Z"
+      },
+      "artifacts": [
+        {
+          "kind": "repo",
+          "url": "https://github.com/minipuft/claude-prompts-mcp",
+          "verified": true
         }
       ]
     },
     {
       "id": "d333f33d-2003-409d-aaf5-35f32c1ffd6d",
-      "title": "GitHub: yicheng47/runner",
+      "title": "Runner multiplexes coding agents in real terminals with Rust and GPUI",
       "category": "Open Source",
       "signalScore": 82,
       "signalLabel": "Shipped & verifiable",
@@ -79,14 +155,33 @@
       "lensEngineer": "Build real-terminal integrations with Rust and GPUI, syncing agent sessions locally via Tailscale or local networks.",
       "receipts": [
         {
-          "label": "Source",
+          "label": "GitHub",
           "url": "https://github.com/yicheng47/runner"
+        }
+      ],
+      "url": "https://github.com/yicheng47/runner",
+      "lenses": {
+        "engineer": "Build real-terminal integrations with Rust and GPUI, syncing agent sessions locally via Tailscale or local networks."
+      },
+      "repoMeta": {
+        "full_name": "yicheng47/runner",
+        "stars": 696,
+        "license": "MIT",
+        "language": "Rust",
+        "latest_release_tag": "v0.23.1",
+        "latest_release_at": "2026-12-30T07:17:15Z"
+      },
+      "artifacts": [
+        {
+          "kind": "repo",
+          "url": "https://github.com/yicheng47/runner",
+          "verified": true
         }
       ]
     },
     {
       "id": "48636f83-a8bb-4507-b0ef-ace0374f3d61",
-      "title": "GitHub: makecindy/cindy",
+      "title": "Cindy coordinates multi-model AI agents on self-hosted hardware",
       "category": "Open Source",
       "signalScore": 82,
       "signalLabel": "Shipped & verifiable",
@@ -94,14 +189,33 @@
       "lensEngineer": "Configure multi-model agent platforms using local hardware as server infrastructure for cross-device synchronization.",
       "receipts": [
         {
-          "label": "Source",
+          "label": "GitHub",
           "url": "https://github.com/makecindy/cindy"
+        }
+      ],
+      "url": "https://github.com/makecindy/cindy",
+      "lenses": {
+        "engineer": "Configure multi-model agent platforms using local hardware as server infrastructure for cross-device synchronization."
+      },
+      "repoMeta": {
+        "full_name": "makecindy/cindy",
+        "stars": 11877,
+        "license": "Apache-2.0",
+        "language": "TypeScript",
+        "latest_release_tag": "v0.1.218",
+        "latest_release_at": "2026-12-31T03:07:08Z"
+      },
+      "artifacts": [
+        {
+          "kind": "repo",
+          "url": "https://github.com/makecindy/cindy",
+          "verified": true
         }
       ]
     },
     {
       "id": "7b37cac2-e230-4eb9-99df-5b0d303e60a6",
-      "title": "GitHub: Cattmonkey/ChaosIntelligence",
+      "title": "Chaos treats AI agents as function calls in a standalone language",
       "category": "Open Source",
       "signalScore": 64,
       "signalLabel": "Shipped & verifiable",
@@ -109,8 +223,27 @@
       "lensEngineer": "Integrate AI models and standard code using functional programming paradigms with built-in CLI experiment runners.",
       "receipts": [
         {
-          "label": "Source",
+          "label": "GitHub",
           "url": "https://github.com/Cattmonkey/ChaosIntelligence"
+        }
+      ],
+      "url": "https://github.com/Cattmonkey/ChaosIntelligence",
+      "lenses": {
+        "engineer": "Integrate AI models and standard code using functional programming paradigms with built-in CLI experiment runners."
+      },
+      "repoMeta": {
+        "full_name": "Cattmonkey/ChaosIntelligence",
+        "stars": 451,
+        "license": null,
+        "language": "Python",
+        "latest_release_tag": "v0.159.0",
+        "latest_release_at": "2026-12-28T06:27:22Z"
+      },
+      "artifacts": [
+        {
+          "kind": "repo",
+          "url": "https://github.com/Cattmonkey/ChaosIntelligence",
+          "verified": true
         }
       ]
     }
@@ -155,5 +288,15 @@
       "revise": "v1",
       "improver": "v1"
     }
-  }
+  },
+  "subject": "Open-source agent infrastructure & workflow tools",
+  "preheader": "Seven verified open-source AI repos checked against GitHub, with licenses, languages, and primary receipts.",
+  "readOneTitle": "Firecrawl turns JavaScript-heavy sites into clean Markdown for AI agents",
+  "readOneReason": "",
+  "intro": "",
+  "tldr": [],
+  "glanceItems": [],
+  "byTheNumbers": [],
+  "quickHits": [],
+  "promises": []
 }

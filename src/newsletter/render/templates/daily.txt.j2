@@ -1,7 +1,11 @@
 {{ theme.name }} — {{ theme.tagline }}
 NO. {{ issue_number_padded }} | {{ issue_date_display }} | {{ subline }}
 {{ meta_strip }}
+View in browser: {{ web_issue_url }}
 ================================================================
+{% if show_welcome_strip %}
+Welcome to issue No. {{ issue_number_padded }}. How to read it: Verified | Announced | Research | Single-source
+{% endif %}
 
 {{ masthead_headline }}
 
@@ -9,6 +13,7 @@ NO. {{ issue_number_padded }} | {{ issue_date_display }} | {{ subline }}
 TODAY AT A GLANCE
 {% for row in glance_items %}
 {{ row.num }}. {{ row.title }} [Signal {{ row.signal_score }}]
+    {{ row.web_url }}
 {% endfor %}
 {% endif %}
 
@@ -28,6 +33,9 @@ Signal {{ featured.signal_score }} · {{ featured.signal_label }}
 {{ featured.blurb }}
 {% if featured.lens_line %}
 For {{ persona_plural }}: {{ featured.lens_line }}
+{% endif %}
+{% if featured.repo_receipt_line %}
+{{ featured.repo_receipt_line }}
 {% endif %}
 {% if featured.receipts %}
 RECEIPTS:
@@ -51,6 +59,9 @@ Signal {{ story.signal_score }} · {{ story.signal_label }}
 {{ story.blurb }}
 {% if story.lens_line %}
 For {{ persona_plural }}: {{ story.lens_line }}
+{% endif %}
+{% if story.repo_receipt_line %}
+{{ story.repo_receipt_line }}
 {% endif %}
 {% if story.receipts %}
 RECEIPTS:

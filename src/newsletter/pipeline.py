@@ -40,7 +40,11 @@ from newsletter.rag.embeddings import (
     running_mean_vector,
 )
 from newsletter.rag.novelty import check_article_novelty
-from newsletter.render.render import estimate_reading_minutes, render_daily_issue
+from newsletter.render.render import (
+    _receipt_label,
+    estimate_reading_minutes,
+    render_daily_issue,
+)
 from newsletter.render.site import write_issue_json
 from newsletter.signal.evidence import extract_signal_evidence_batch
 from newsletter.signal.score import classify_source_type, compute_impact_score, compute_signal_score
@@ -52,6 +56,7 @@ from newsletter.store.repositories import (
     fetch_already_sent_ids,
     fetch_artifacts_for_article,
     fetch_recent_articles,
+    fetch_recent_promises,
     fetch_suppressed_emails,
     fetch_thread_events,
     parse_vec_literal,
@@ -288,6 +293,14 @@ def run_daily_pipeline(
     issue["items"] = outcome.kept_items
     issue["dropped_count"] = len(outcome.dropped_items)
 
+    promises_list = list(issue.get("promises") or [])
+    if persist and settings.database_url and not promises_list:
+        try:
+            promises_list = fetch_recent_promises(limit=4)
+        except Exception:
+            promises_list = []
+    issue["promises"] = promises_list
+
     # 5. Render variants + scorecard
     variants = build_all_persona_variants(issue)
     rendered_variants: dict[str, tuple[str, str, str]] = {}
@@ -309,11 +322,41 @@ def run_daily_pipeline(
         models=models_map,
         prompt_versions=prompts_map,
     )
+
+    def _build_repo_meta(it: dict[str, Any]) -> dict[str, Any] | None:
+        if isinstance(it.get("repo_meta"), dict):
+            return dict(it["repo_meta"])
+        for a in it.get("artifacts", []):
+            if a.get("kind") == "repo" and a.get("verified") and "github.com/" in str(a.get("url", "")):
+                parts = str(a["url"]).split("github.com/", 1)[1].strip("/").split("/")
+                if len(parts) >= 2:
+                    return {
+                        "full_name": f"{parts[0]}/{parts[1]}",
+                        "stars": a.get("github_stars"),
+                        "stars_delta_24h": a.get("stars_delta_24h"),
+                        "stars_delta_7d": a.get("stars_delta_7d"),
+                        "license": a.get("license"),
+                        "language": a.get("language"),
+                        "latest_release_tag": a.get("latest_release_tag"),
+                        "latest_release_at": str(a["latest_release_at"]) if a.get("latest_release_at") else None,
+                    }
+        return None
+
     write_issue_json(
         settings.site_dir,
         issue_date=date_str,
         issue_number=int(issue.get("issue_number", 1)),
+        subject=str(issue.get("subject", "")),
+        preheader=str(issue.get("preheader", "")),
         headline=str(issue.get("masthead_headline") or issue["subject"]),
+        intro=str(issue.get("intro", "")),
+        tldr=list(issue.get("tldr", [])),
+        read_one_title=str(issue.get("read_one_title", "")),
+        read_one_reason=str(issue.get("read_one_reason", "")),
+        glance_items=[g.model_dump() for g in editor_out.glance_items],
+        by_the_numbers=list(issue.get("stats", [])) if len(issue.get("stats", [])) == 3 else [],
+        quick_hits=list(issue.get("quick_hits", [])),
+        promises=promises_list,
         read_minutes=estimate_reading_minutes(issue),
         verified_count=sum(
             1
@@ -330,12 +373,27 @@ def run_daily_pipeline(
             {
                 "id": str(it.get("article_id", "")),
                 "title": str(it.get("title", "")),
+                "url": str(it.get("url", "")),
+                "source": str(it.get("source", "")),
                 "category": str(it.get("category", "Models & Tools")),
                 "signalScore": int(it.get("signal_score", 0)),
+                "impactScore": int(it.get("impact_score", 0)),
                 "signalLabel": str(it.get("signal_label", "Single-source / rumor")),
                 "blurb": str(it.get("blurb", "")),
+                "lenses": dict(it.get("lenses") or {}),
                 "lensEngineer": str((it.get("lenses") or {}).get("engineer", "")),
-                "receipts": [{"label": "Source", "url": str(u)} for u in it.get("receipt_urls", [])],
+                "receipts": [
+                    {"label": _receipt_label(str(u), i + 1), "url": str(u)}
+                    for i, u in enumerate(it.get("receipt_urls", []))
+                ],
+                "repoMeta": _build_repo_meta(it),
+                "artifacts": [
+                    {"kind": a.get("kind"), "url": a.get("url"), "verified": bool(a.get("verified"))}
+                    for a in it.get("artifacts", [])
+                    if a.get("verified")
+                ],
+                "tryIt": it.get("try_it"),
+                "updateSince": it.get("update_since"),
             }
             for it in outcome.kept_items
         ],

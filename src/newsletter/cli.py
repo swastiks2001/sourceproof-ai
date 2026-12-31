@@ -772,6 +772,63 @@ def subscribers_remove(email: str) -> None:
     console.print(f"[yellow]Unsubscribed:[/yellow] {email}")
 
 
+@app.command("render-issue")
+def render_issue_cmd(
+    date: str = typer.Option(..., "--date", help="Issue date YYYY-MM-DD in site/src/content/issues/."),
+    persona: str = typer.Option("engineer", "--persona", help="Reader role lens."),
+    asset_base_url: str = typer.Option("", "--asset-base-url", help="Override public site/asset base URL."),
+    send_preview: bool = typer.Option(False, "--send-preview", help="Send ONE preview email to OWNER_EMAIL only."),
+) -> None:
+    """Re-render a stored issue JSON to out/issue-<date>.html + .txt with ZERO LLM calls."""
+    from newsletter.deliver.base import EmailPayload
+    from newsletter.deliver.smtp_sender import SMTPSender
+    from newsletter.render.site import load_issue_for_render
+
+    settings = get_settings()
+    personas_cfg = load_personas_config(settings.config_dir).get("personas", {})
+    persona_label = str(personas_cfg.get(persona, {}).get("label", persona.title()))
+    raw_issue = load_issue_for_render(settings.site_dir, date)
+    variant = build_persona_variant(raw_issue, persona, persona_label=persona_label)
+    base_url = asset_base_url.strip() or settings.site_base_url
+    html_out, txt_out = render_daily_issue(variant, inline_css=True, asset_base_url=base_url)
+
+    settings.out_dir.mkdir(parents=True, exist_ok=True)
+    html_path = settings.out_dir / f"issue-{date}.html"
+    txt_path = settings.out_dir / f"issue-{date}.txt"
+    html_path.write_text(html_out, encoding="utf-8")
+    txt_path.write_text(txt_out, encoding="utf-8")
+    console.print(f"[green]Rendered from stored JSON (0 LLM calls):[/green] {html_path} ({len(html_out.encode('utf-8'))} bytes)")
+    console.print(f"[green]Plain-text alt:[/green] {txt_path}")
+
+    if send_preview:
+        if not settings.owner_email or not settings.smtp_user or not settings.smtp_password:
+            console.print("[red]OWNER_EMAIL, SMTP_USER, and SMTP_PASSWORD must be set for --send-preview.[/red]")
+            raise typer.Exit(code=1)
+        base = settings.site_base_url.rstrip("/")
+        # Replace placeholders with non-subscriber preview URLs (owner preview only).
+        preview_html = (
+            html_out.replace("{{MANAGE_URL}}", f"{base}/preferences/")
+            .replace("{{UNSUB_URL}}", f"{base}/unsubscribe/")
+            .replace("{{FEEDBACK_URL}}", f"{base}/feedback/?issue={date}")
+        )
+        preview_txt = (
+            txt_out.replace("{{MANAGE_URL}}", f"{base}/preferences/")
+            .replace("{{UNSUB_URL}}", f"{base}/unsubscribe/")
+            .replace("{{FEEDBACK_URL}}", f"{base}/feedback/?issue={date}")
+        )
+        with SMTPSender(settings, throttle_seconds=0.0) as sender:
+            sender.send(
+                EmailPayload(
+                    to_email=settings.owner_email,
+                    subject=f"[Preview] {variant['subject']}",
+                    html_body=preview_html,
+                    text_body=preview_txt,
+                    from_email=f"{settings.product_name} <{settings.from_email or settings.smtp_user}>",
+                )
+            )
+        console.print(f"[green]Preview email sent ONLY to OWNER_EMAIL:[/green] {settings.owner_email}")
+
+
 @app.command("run-daily")
 def run_daily_cmd(
     dry_run: bool = typer.Option(True, "--dry-run/--no-dry-run", help="Run full DB pipeline without sending email."),

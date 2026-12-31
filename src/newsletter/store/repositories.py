@@ -710,6 +710,31 @@ def record_send_log(
         conn.commit()
 
 
+def fetch_recent_promises(limit: int = 5, database_url: str | None = None) -> list[dict[str, Any]]:
+    """Fetch real promises from the Promise Ledger for inclusion in the daily email strip."""
+    with get_connection(database_url) as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT entity, promise, due_estimate, made_at, status
+            FROM promises
+            ORDER BY CASE status WHEN 'overdue' THEN 0 WHEN 'kept' THEN 1 ELSE 2 END,
+                     made_at DESC
+            LIMIT %s
+            """,
+            (limit,),
+        )
+        return [
+            {
+                "entity": str(r["entity"]),
+                "promise": str(r["promise"]),
+                "due_estimate": str(r["due_estimate"]) if r.get("due_estimate") else None,
+                "made_at": str(r["made_at"])[:10] if r.get("made_at") else None,
+                "status": str(r["status"]),
+            }
+            for r in cur.fetchall()
+        ]
+
+
 def fetch_weekly_intelligence(database_url: str | None = None) -> dict[str, Any]:
     """Query real hindsight (7/30d), promise ledger, and top threads for weekly edition."""
     with get_connection(database_url) as conn, conn.cursor() as cur:

@@ -35,6 +35,9 @@
         .sp-text, .sp-text div, .sp-text p, .sp-text td, .sp-text a, .sp-text strong { color: {{ theme.colors.dark_text }} !important; }
         .sp-muted, .sp-muted div, .sp-muted strong { color: {{ theme.colors.dark_muted }} !important; }
         .sp-lens, .sp-lens strong { background-color: {{ theme.colors.dark_surface }} !important; border-left-color: {{ theme.colors.dark_accent }} !important; color: {{ theme.colors.dark_text }} !important; }
+        .sp-welcome, .sp-welcome > table, .sp-welcome > table > tbody > tr > td { background-color: {{ theme.colors.dark_surface }} !important; border-bottom-color: {{ theme.colors.dark_border }} !important; }
+        .sp-welcome .sp-text, .sp-welcome .sp-text div, .sp-welcome .sp-text strong { background-color: transparent !important; color: {{ theme.colors.dark_text }} !important; }
+        .sp-topbar, .sp-topbar > table, .sp-topbar > table > tbody > tr > td { background-color: {{ theme.colors.dark_canvas }} !important; }
         .sp-qh-card, .sp-qh-card td { background-color: {{ theme.colors.dark_surface }} !important; border-color: {{ theme.colors.dark_border }} !important; }
         .sp-qh-cat { color: {{ theme.colors.dark_accent }} !important; }
         .sp-featured { background-color: {{ theme.colors.dark_card }} !important; border-color: {{ theme.colors.dark_border }} !important; }
@@ -51,6 +54,9 @@
       [data-ogsc] .sp-muted { color: {{ theme.colors.dark_muted }} !important; }
       [data-ogsb] .sp-lens { background-color: {{ theme.colors.dark_surface }} !important; }
       [data-ogsc] .sp-lens, [data-ogsc] .sp-lens strong { color: {{ theme.colors.dark_text }} !important; }
+      [data-ogsb] .sp-welcome, [data-ogsb] .sp-welcome > table, [data-ogsb] .sp-welcome > table > tbody > tr > td { background-color: {{ theme.colors.dark_surface }} !important; }
+      [data-ogsc] .sp-welcome .sp-text, [data-ogsc] .sp-welcome .sp-text strong { background-color: transparent !important; color: {{ theme.colors.dark_text }} !important; }
+      [data-ogsb] .sp-topbar, [data-ogsb] .sp-topbar > table, [data-ogsb] .sp-topbar > table > tbody > tr > td { background-color: {{ theme.colors.dark_canvas }} !important; }
       [data-ogsb] .sp-qh-card { background-color: {{ theme.colors.dark_surface }} !important; }
       [data-ogsc] .sp-qh-cat { color: {{ theme.colors.dark_accent }} !important; }
       [data-ogsb] .sp-featured { background-color: {{ theme.colors.dark_card }} !important; }
@@ -63,13 +69,22 @@
   </mj-head>
 
   <mj-body background-color="{{ theme.colors.canvas }}" width="600px" css-class="sp-canvas">
+    <!-- 1. TOP BAR: View in browser -->
+    <mj-section background-color="{{ theme.colors.canvas }}" padding="10px 28px 6px 28px" css-class="sp-topbar sp-pad">
+      <mj-column>
+        <mj-text align="right" font-family="{{ theme.mono | safe }}" font-size="11px" letter-spacing="0.06em" color="{{ theme.colors.text_muted }}" css-class="sp-mono sp-muted">
+          <a href="{{ web_issue_url }}" style="color:{{ theme.colors.accent }};text-decoration:underline;" class="sp-accent">View in browser &rarr;</a>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
     <!-- 2. MASTHEAD (dark brand-ink by design) -->
     <mj-section background-color="{{ theme.colors.ink }}" padding="24px 28px 18px 28px" css-class="sp-pad">
       <mj-column width="58%" vertical-align="middle">
         <mj-table cellpadding="0" cellspacing="0" role="presentation">
           <tr>
             <td width="36" valign="middle" style="padding:0 8px 0 0;">
-              <img src="{{ logo_url }}" width="{{ theme.logo_width }}" height="{{ theme.logo_height }}" alt="✓" style="display:block;border:0;outline:none;text-decoration:none;color:#FFFFFF;font-size:16px;font-weight:700;text-align:center;" />
+              <img src="{{ logo_url }}" width="{{ theme.logo_width }}" height="{{ theme.logo_height }}" alt="SourceProof AI" style="display:block;border:0;outline:none;text-decoration:none;color:#FFFFFF;font-size:11px;font-weight:700;text-align:center;" />
             </td>
             <td valign="middle" style="font-family:{{ theme.sans | safe }};font-size:20px;font-weight:700;letter-spacing:-0.02em;color:#FFFFFF;">
               {{ theme.wordmark_left }}<span style="color:#9E97F0;">{{ theme.wordmark_accent }}</span>
@@ -110,6 +125,20 @@
       </mj-column>
     </mj-section>
 
+    <!-- 2b. FIRST-ISSUE WELCOME STRIP (issue #1 or subscriber's first email only) -->
+    {% if show_welcome_strip %}
+    <mj-section background-color="{{ theme.colors.accent_soft }}" padding="12px 28px 12px 28px" css-class="sp-welcome sp-pad">
+      <mj-column>
+        <mj-text font-size="13px" line-height="1.6" color="{{ theme.colors.text }}" css-class="sp-text">
+          <strong>Welcome to issue No. {{ issue_number_padded }}. How to read it:</strong>&nbsp;
+          {% for chip in signal_legend %}
+          <span style="display:inline-block;padding:2px 7px;margin:2px 4px 2px 0;border-radius:999px;font-family:{{ theme.mono | safe }};font-size:10px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;background-color:{{ chip.bg }};color:{{ chip.fg }};">{{ chip.label }}</span>
+          {% endfor %}
+        </mj-text>
+      </mj-column>
+    </mj-section>
+    {% endif %}
+
     <!-- 3. TODAY AT A GLANCE -->
     {% if glance_items %}
     <mj-section background-color="{{ theme.colors.card }}" padding="24px 28px 8px 28px" css-class="sp-sheet sp-pad">
@@ -124,7 +153,7 @@
               {{ row.num }}
             </td>
             <td valign="top" style="padding:7px 8px 7px 0;font-size:14px;line-height:1.4;border-bottom:1px solid {{ theme.colors.border }};" class="sp-text sp-hairline">
-              <a href="#{{ row.anchor }}" style="color:{{ theme.colors.text }};font-weight:600;text-decoration:none;" class="sp-text">{{ row.title }}</a>
+              <a href="{{ row.web_url }}" style="color:{{ theme.colors.text }};font-weight:600;text-decoration:none;" class="sp-text">{{ row.title }}</a>
             </td>
             <td valign="top" align="right" style="padding:7px 0 7px 4px;white-space:nowrap;border-bottom:1px solid {{ theme.colors.border }};" class="sp-hairline">
               <span style="display:inline-block;padding:2px 7px;border-radius:999px;font-family:{{ theme.mono | safe }};font-size:10px;font-weight:700;background-color:{{ row.sig_bg }};color:{{ row.sig_fg }};">
@@ -216,6 +245,11 @@
                 </tr>
               </table>
               {% endif %}
+              {% if featured.repo_receipt_line %}
+              <p style="margin:0 0 6px 0;font-family:{{ theme.mono | safe }};font-size:11px;line-height:1.5;color:{{ theme.colors.text_muted }};" class="sp-muted">
+                {{ featured.repo_receipt_line }}
+              </p>
+              {% endif %}
               {% if featured.receipts %}
               <p style="margin:0 0 14px 0;font-family:{{ theme.mono | safe }};font-size:11px;line-height:1.6;color:{{ theme.colors.text_muted }};" class="sp-muted">
                 <strong>RECEIPTS:</strong>
@@ -278,6 +312,11 @@
               {% if story.lens_line %}
               <p style="margin:0 0 8px 0;font-size:14px;line-height:1.5;color:{{ theme.colors.text_muted }};" class="sp-muted">
                 <strong>For {{ persona_plural }}:</strong> {{ story.lens_line }}
+              </p>
+              {% endif %}
+              {% if story.repo_receipt_line %}
+              <p style="margin:0 0 4px 0;font-family:{{ theme.mono | safe }};font-size:11px;line-height:1.5;color:{{ theme.colors.text_muted }};" class="sp-muted">
+                {{ story.repo_receipt_line }}
               </p>
               {% endif %}
               {% if story.receipts %}

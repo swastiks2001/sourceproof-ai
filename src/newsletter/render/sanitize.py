@@ -55,11 +55,17 @@ def fit_preheader(text: str, *, min_chars: int = 80, max_chars: int = 120) -> st
     return clean
 
 
+ALLOWED_SEND_PLACEHOLDERS = ("{{MANAGE_URL}}", "{{UNSUB_URL}}", "{{FEEDBACK_URL}}")
+
+
 def assert_no_raw_artifacts(output: str) -> None:
     """Raise ValueError if raw template or markdown tokens leak into visible rendered text."""
     # Ignore CSS blocks (minified @media rules legitimately end with `}}`).
     scrubbed = re.sub(r"<style\b[^>]*>.*?</style>", "", output, flags=re.IGNORECASE | re.DOTALL)
     scrubbed = re.sub(r"<!--.*?-->", "", scrubbed, flags=re.DOTALL)
+    # Permit the 3 explicit send-time per-subscriber URL placeholders (replaced at delivery time).
+    for ph in ALLOWED_SEND_PLACEHOLDERS:
+        scrubbed = scrubbed.replace(ph, "")
     for token in ("{{", "}}", "**", "##"):
         if token in scrubbed:
             raise ValueError(f"Rendered email contains forbidden raw token: {token!r}")
