@@ -1,0 +1,159 @@
+{
+  "slug": "2027-01-01",
+  "number": "001",
+  "date": "2027-01-01",
+  "headline": "New open-source tools for local AI agent orchestration",
+  "readMinutes": 3,
+  "verifiedCount": 7,
+  "selfReportedCount": 0,
+  "rumorCount": 0,
+  "droppedCount": 0,
+  "stories": [
+    {
+      "id": "844f1d5b-f476-4e59-a0a9-db6b42f16d06",
+      "title": "GitHub: daniel3303/Equibles",
+      "category": "Open Source",
+      "signalScore": 85,
+      "signalLabel": "Shipped & verifiable",
+      "blurb": "Equibles is an open-source financial data server designed for AI agents, providing access to SEC filings, economic indicators, and market data via the Model Context Protocol. It allows users to self-host 74 financial tools on their own hardware using Docker or connect to the Equibles Cloud API. The platform supports US, European, and Asian market data for automated financial analysis.",
+      "lensEngineer": "Self-host 74 financial tools via Docker or use the Equibles Cloud API supporting global market data.",
+      "receipts": [
+        {
+          "label": "Source",
+          "url": "https://github.com/daniel3303/Equibles"
+        }
+      ]
+    },
+    {
+      "id": "2e2ab1a0-8a9a-4880-af57-438383474d18",
+      "title": "GitHub: yetone/magpie",
+      "category": "Open Source",
+      "signalScore": 85,
+      "signalLabel": "Shipped & verifiable",
+      "blurb": "Magpie is a local gateway that aggregates multiple AI subscriptions and API keys into a single interface. It allows users to pool various coding and chat plans, enabling agents to switch models or providers automatically when quotas are reached. The tool also maintains a local library for memory, skills, and MCP servers, while offering optional prompt masking for privacy.",
+      "lensEngineer": "Integrate a local gateway supporting prompt masking, local memory, skills, and automatic provider failover.",
+      "receipts": [
+        {
+          "label": "Source",
+          "url": "https://github.com/yetone/magpie"
+        }
+      ]
+    },
+    {
+      "id": "e07e62c1-c043-4f2f-b5ad-3f3b9c596cfb",
+      "title": "GitHub: Javis603/token-monitor",
+      "category": "Open Source",
+      "signalScore": 85,
+      "signalLabel": "Shipped & verifiable",
+      "blurb": "Token Monitor is a cross-device desktop application that tracks live token usage and AI tool limits across more than 60 coding assistants. It provides real-time updates on generation speeds and session details, syncing data across machines via local logs. The app is available for macOS, Windows, and Linux, with native macOS widget support for monitoring usage from the menu bar or notch.",
+      "lensEngineer": "Track cross-device token usage and generation speeds via local logs across macOS, Windows, and Linux.",
+      "receipts": [
+        {
+          "label": "Source",
+          "url": "https://github.com/Javis603/token-monitor"
+        }
+      ]
+    },
+    {
+      "id": "3aa3f415-8738-4357-8f27-922d37a6a00b",
+      "title": "GitHub: affaan-m/ECC",
+      "category": "Open Source",
+      "signalScore": 85,
+      "signalLabel": "Shipped & verifiable",
+      "blurb": "ECC provides a structured engineering framework for AI agents, enabling them to plan, test, implement, and verify code changes systematically. By installing the ecc@ecc plugin, users can integrate this workflow into existing tools like Claude Code, Cursor, and GitHub Copilot. The project is MIT-licensed and focuses on optimizing context windows while persisting reusable skills and workflows for automated development.",
+      "lensEngineer": "Install the MIT-licensed ecc@ecc plugin to integrate structured workflows into Claude Code, Cursor, and Copilot.",
+      "receipts": [
+        {
+          "label": "Source",
+          "url": "https://github.com/affaan-m/ECC"
+        }
+      ]
+    },
+    {
+      "id": "b19b79db-f6af-473b-9886-43472f921ec5",
+      "title": "GitHub: CoplayDev/unity-mcp",
+      "category": "Open Source",
+      "signalScore": 67,
+      "signalLabel": "Shipped & verifiable",
+      "blurb": "Unity-MCP bridges AI assistants with the Unity Editor, allowing developers to manage assets, control scenes, and run tests using natural language. It supports 50 MCP tool entrypoints and is compatible with clients like Claude Desktop, Cursor, and VS Code. The tool is designed to automate game development workflows and includes features for playtesting via the Autopilot system.",
+      "lensEngineer": "Connect AI assistants to Unity via 50 MCP tool entrypoints compatible with Claude Desktop and Cursor.",
+      "receipts": [
+        {
+          "label": "Source",
+          "url": "https://github.com/CoplayDev/unity-mcp"
+        }
+      ]
+    },
+    {
+      "id": "796298f8-8e15-4292-96af-7718891850c6",
+      "title": "GitHub: jundot/omlx",
+      "category": "Models & Tools",
+      "signalScore": 85,
+      "signalLabel": "Shipped & verifiable",
+      "blurb": "oMLX is a macOS-based LLM inference server that manages continuous batching and tiered KV caching from the menu bar. It allows users to persist context across requests by swapping models between memory and SSD storage. The tool includes a CLI shim for terminal integration and supports the Model Context Protocol, making it suitable for local coding workflows with AI agents.",
+      "lensEngineer": "Deploy local LLM inference with continuous batching, tiered KV caching, and a terminal CLI shim.",
+      "receipts": [
+        {
+          "label": "Source",
+          "url": "https://github.com/jundot/omlx"
+        }
+      ]
+    },
+    {
+      "id": "ded1d498-d05d-429c-917d-96054a4a7791",
+      "title": "HF Model: riverai-org/River-1-Base",
+      "category": "Models & Tools",
+      "signalScore": 70,
+      "signalLabel": "Shipped & verifiable",
+      "blurb": "River-1 Base is a pretrained Mixture-of-Experts foundation model featuring 2.66 trillion parameters and a 1-million-token context window. Trained on 15.42 trillion tokens, it is designed for document and code completion tasks. Users can perform fine-tuning, batch inference, and quantization on this base checkpoint using Hugging Face's managed compute services.",
+      "lensEngineer": "Handle fine-tuning, batch inference, and quantization for a 2.66-trillion-parameter MoE model via Hugging Face.",
+      "receipts": [
+        {
+          "label": "Source",
+          "url": "https://huggingface.co/riverai-org/River-1-Base"
+        }
+      ]
+    }
+  ],
+  "rejectedClaims": [],
+  "scorecard": {
+    "issue_date": "2027-01-01",
+    "product_name": "SourceProof AI",
+    "status": "ready",
+    "stories_considered": 7,
+    "items_published": 7,
+    "items_dropped": 0,
+    "overall_score": 5.0,
+    "faithfulness_avg": 5.0,
+    "signal_honesty_avg": 5.0,
+    "clarity_avg": 5.0,
+    "heal_iterations": 0,
+    "heal_actions": [],
+    "dropped_reasons": [],
+    "signal_distribution": {
+      "Shipped & verifiable": 7
+    },
+    "models": {
+      "ranker": "gemini-3.5-flash-lite",
+      "extractor": "gemini-3.5-flash-lite",
+      "writer": "gemini-3.1-flash-lite",
+      "reviser": "gemini-3.1-flash-lite",
+      "judge": "gemini-2.5-flash",
+      "judge_2": "openai/gpt-oss-120b",
+      "improver": "gemini-2.5-flash"
+    },
+    "prompt_versions": {
+      "rank": "v1",
+      "extract_claims": "v1",
+      "extract_promises": "v1",
+      "signal": "v1",
+      "novelty": "v1",
+      "write": "v1",
+      "lens": "v1",
+      "editor": "v1",
+      "judge": "v1",
+      "revise": "v1",
+      "improver": "v1"
+    }
+  }
+}
