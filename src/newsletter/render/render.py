@@ -79,7 +79,7 @@ def _receipt_label(url: str, fallback_idx: int = 1) -> str:
         ("news.ycombinator.com", "Hacker News"),
     )
     for domain, label in mapping:
-        if domain in host:
+        if host == domain or host.endswith(f".{domain}"):
             return label
     return host or f"link-{fallback_idx}"
 

@@ -16,7 +16,7 @@ from newsletter.config import (
 )
 from newsletter.deliver.smtp_sender import SMTPSender, send_to_subscribers
 from newsletter.deliver.variants import build_all_persona_variants
-from newsletter.enrich.primary_sources import is_primary_source
+from newsletter.enrich.primary_sources import is_primary_source, parse_github_repo
 from newsletter.evals.heal import heal_issue
 from newsletter.evals.judge import judge_items_batch
 from newsletter.evals.scorecard import build_scorecard_data
@@ -327,11 +327,11 @@ def run_daily_pipeline(
         if isinstance(it.get("repo_meta"), dict):
             return dict(it["repo_meta"])
         for a in it.get("artifacts", []):
-            if a.get("kind") == "repo" and a.get("verified") and "github.com/" in str(a.get("url", "")):
-                parts = str(a["url"]).split("github.com/", 1)[1].strip("/").split("/")
-                if len(parts) >= 2:
+            if a.get("kind") == "repo" and a.get("verified"):
+                parsed = parse_github_repo(str(a.get("url", "")))
+                if parsed:
                     return {
-                        "full_name": f"{parts[0]}/{parts[1]}",
+                        "full_name": f"{parsed[0]}/{parsed[1]}",
                         "stars": a.get("github_stars"),
                         "stars_delta_24h": a.get("stars_delta_24h"),
                         "stars_delta_7d": a.get("stars_delta_7d"),

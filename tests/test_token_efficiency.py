@@ -21,6 +21,8 @@ from newsletter.pipeline import pre_filter_candidates, run_daily_pipeline
 
 
 def test_pre_filter_balances_source_types_without_github_bonus() -> None:
+    from urllib.parse import urlsplit
+
     arts = [
         {"url": "https://github.com/org/repo1", "source": "GitHub Trending AI", "summary_raw": "x" * 300},
         {"url": "https://github.com/org/repo2", "source": "GitHub Trending AI", "summary_raw": "x" * 300},
@@ -30,7 +32,7 @@ def test_pre_filter_balances_source_types_without_github_bonus() -> None:
     ranked = pre_filter_candidates(arts, ["github.com"], limit=2)
     urls = [a["url"] for a in ranked]
     assert "https://openai.com/news/model" in urls
-    assert not all("github.com" in u for u in urls)
+    assert not all(urlsplit(u).netloc.lower().removeprefix("www.") == "github.com" for u in urls)
 
 
 def test_full_7_item_issue_uses_only_4_llm_calls(tmp_path: Path) -> None:

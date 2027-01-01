@@ -28,21 +28,26 @@ _LAB_HOSTS = (
 _NEWS_SOURCES = ("techcrunch", "the verge", "mit technology review", "venturebeat")
 
 
+def _host_matches(host: str, domain: str) -> bool:
+    return host == domain or host.endswith(f".{domain}")
+
+
 def classify_source_type(source: str, url: str = "") -> str:
     """Classify an article into a balanced source bucket: lab|research|news|hn|release|repo|model."""
     s = (source or "").lower()
-    host = urlsplit(url).netloc.lower().removeprefix("www.")
-    if "github releases" in s or ("/releases" in url.lower() and "github.com" in host):
+    parsed = urlsplit(url)
+    host = parsed.netloc.lower().removeprefix("www.")
+    if "github releases" in s or ("/releases" in parsed.path.lower() and _host_matches(host, "github.com")):
         return "release"
-    if "github trending" in s or ("github.com" in host and "/releases" not in url.lower()):
+    if "github trending" in s or (_host_matches(host, "github.com") and "/releases" not in parsed.path.lower()):
         return "repo"
     if "hugging face trending" in s:
         return "model"
-    if "arxiv" in s or "arxiv.org" in host:
+    if "arxiv" in s or _host_matches(host, "arxiv.org"):
         return "research"
     if "hacker news" in s:
         return "hn"
-    if "hugging face blog" in s or any(d in host for d in _LAB_HOSTS):
+    if "hugging face blog" in s or any(_host_matches(host, d) for d in _LAB_HOSTS):
         return "lab"
     if any(ns in s for ns in _NEWS_SOURCES):
         return "news"
