@@ -27,7 +27,7 @@ ALTER TABLE reader_feedback
     ADD CONSTRAINT reader_feedback_vote_check CHECK (vote IN (-1, 1, 2, 3, 4, 5));
 
 -- 3. Drop legacy plaintext `token` column (all RPCs now verify HMAC-SHA256 signatures + token_version).
-DROP INDEX IF EXISTS subscribers_token_key;
+ALTER TABLE subscribers DROP CONSTRAINT IF EXISTS subscribers_token_key;
 ALTER TABLE subscribers DROP COLUMN IF EXISTS token;
 
 -- 4. Helper: verify `<subscriber_id>.<purpose>.<token_version>.<hex_hmac_sha256>`.
