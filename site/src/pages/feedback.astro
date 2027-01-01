@@ -1,0 +1,70 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+const supabaseUrl = import.meta.env.PUBLIC_SUPABASE_URL || "";
+const supabaseAnon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY || "";
+---
+<BaseLayout title="Rate this issue" description="Tell us how useful today's SourceProof AI issue was.">
+  <section class="container">
+    <div class="card form-card">
+      <div class="mono muted">ISSUE FEEDBACK</div>
+      <h1 style="margin:10px 0 8px;">How useful was today’s issue?</h1>
+      <p class="muted" id="fb-sub">Your one-click rating helps calibrate our Signal and Impact scores.</p>
+      <div id="fb-votes" style="display:flex;gap:8px;margin:18px 0;flex-wrap:wrap;">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button type="button" class="btn btn-secondary fb-btn" data-vote={n} style="min-width:48px;">{n}</button>
+        ))}
+      </div>
+      <div id="fb-status" class="toast" role="status"></div>
+    </div>
+  </section>
+  <script is:inline define:vars={{ supabaseUrl, supabaseAnon }}>
+    const qs = new URLSearchParams(window.location.search);
+    const token = qs.get("t") || "";
+    const issue = qs.get("issue") || "";
+    const voteParam = parseInt(qs.get("vote") || "", 10);
+    const statusBox = document.getElementById("fb-status");
+    const show = (msg, isErr = false) => {
+      statusBox.textContent = msg;
+      statusBox.style.background = isErr ? "#FEE2E2" : "";
+      statusBox.style.color = isErr ? "#7F1D1D" : "";
+      statusBox.classList.add("show");
+    };
+    async function submitVote(vote) {
+      if (!token) {
+        show("Use a rating button from your personal newsletter email so we can verify your vote.", true);
+        return;
+      }
+      if (!supabaseUrl || !supabaseAnon) {
+        show("Feedback backend is not configured yet (missing PUBLIC_SUPABASE_URL / ANON_KEY).", true);
+        return;
+      }
+      try {
+        const resp = await fetch(`${supabaseUrl}/rest/v1/rpc/submit_feedback_by_token`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: supabaseAnon,
+            Authorization: `Bearer ${supabaseAnon}`,
+          },
+          body: JSON.stringify({ p_token: token, p_issue_date: issue, p_vote: vote }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) {
+          show(data.error || "Invalid or expired feedback link.", true);
+          return;
+        }
+        show(`Thanks! Recorded your ${vote}/5 rating${issue ? " for " + issue : ""}.`);
+      } catch (_err) {
+        show("Network error saving rating. Please retry.", true);
+      }
+    }
+    document.querySelectorAll(".fb-btn").forEach((btn) => {
+      btn.addEventListener("click", () => submitVote(parseInt(btn.dataset.vote, 10)));
+    });
+    if (voteParam >= 1 && voteParam <= 5 && token) {
+      submitVote(voteParam);
+    } else if (!token) {
+      show("Use a rating button from your newsletter email to submit a verified rating.", true);
+    }
+  </script>
+</BaseLayout>

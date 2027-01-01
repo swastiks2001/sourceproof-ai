@@ -35,6 +35,9 @@ jobs:
       OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
+      MANAGE_TOKEN_SECRET: ${{ secrets.MANAGE_TOKEN_SECRET }}
+      EDGE_UNSUBSCRIBE_BASE_URL: ${{ vars.EDGE_UNSUBSCRIBE_BASE_URL }}
+      UNSUBSCRIBE_MAILTO: ${{ vars.UNSUBSCRIBE_MAILTO }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       SEND_ENABLED: ${{ inputs.dry_run && 'false' || 'true' }}
     steps:
@@ -70,6 +73,11 @@ jobs:
           git diff --cached --quiet || (git commit -m "chore: update archive & scorecards" && git push)
       - name: Build & prepare GitHub Pages artifact
         working-directory: site
+        env:
+          PUBLIC_SUPABASE_URL: ${{ vars.PUBLIC_SUPABASE_URL }}
+          PUBLIC_SUPABASE_ANON_KEY: ${{ vars.PUBLIC_SUPABASE_ANON_KEY }}
+          PUBLIC_SUBSCRIBE_FN_URL: ${{ vars.PUBLIC_SUBSCRIBE_FN_URL }}
+          PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
         run: npm ci && npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

@@ -45,21 +45,120 @@ def upsert_articles(articles: list[RawArticle], database_url: str | None = None)
 
 
 def fetch_recent_articles(
-    limit: int = 100, database_url: str | None = None
+    limit: int = 100,
+    database_url: str | None = None,
+    *,
+    lookback_hours: int | None = None,
+    per_source_limit: int | None = None,
+    exclude_used: bool = False,
 ) -> list[dict[str, Any]]:
-    """Fetch most recent articles from the database."""
+    """Fetch recent articles within `lookback_hours`, capped per source and excluding already-used items."""
+    conditions: list[str] = []
+    params: list[Any] = []
+    if lookback_hours is not None:
+        conditions.append("COALESCE(a.published_at, a.created_at) >= NOW() - make_interval(hours => %s)")
+        params.append(lookback_hours)
+    if exclude_used:
+        conditions.append("a.thread_id IS NULL")
+        conditions.append(
+            """NOT EXISTS (
+                SELECT 1
+                FROM newsletter_items ni
+                JOIN newsletters n ON n.id = ni.newsletter_id
+                WHERE ni.article_id = a.id AND n.status = 'sent'
+            )"""
+        )
+
+    where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    with get_connection(database_url) as conn, conn.cursor() as cur:
+        if per_source_limit is not None and per_source_limit > 0:
+            sql = f"""
+                WITH ranked AS (
+                    SELECT a.id, a.url, a.url_hash, a.title, a.source, a.author, a.published_at,
+                           a.summary_raw, a.content, a.category, a.relevance_score, a.impact_score, a.thread_id,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY a.source
+                               ORDER BY COALESCE(a.published_at, a.created_at) DESC
+                           ) AS rn
+                    FROM articles a
+                    {where_clause}
+                )
+                SELECT id, url, url_hash, title, source, author, published_at,
+                       summary_raw, content, category, relevance_score, impact_score, thread_id
+                FROM ranked
+                WHERE rn <= %s
+                ORDER BY COALESCE(published_at, NOW()) DESC
+                LIMIT %s
+            """
+            cur.execute(sql, (*params, per_source_limit, limit))
+        else:
+            sql = f"""
+                SELECT a.id, a.url, a.url_hash, a.title, a.source, a.author, a.published_at,
+                       a.summary_raw, a.content, a.category, a.relevance_score, a.impact_score, a.thread_id
+                FROM articles a
+                {where_clause}
+                ORDER BY COALESCE(a.published_at, a.created_at) DESC
+                LIMIT %s
+            """
+            cur.execute(sql, (*params, limit))
+        return list(cur.fetchall())
+
+
+def count_articles_in_window(
+    lookback_hours: int = 36,
+    database_url: str | None = None,
+) -> tuple[int, dict[str, int]]:
+    """Return `(total_ingested, per_source_counts)` inside `lookback_hours`."""
     with get_connection(database_url) as conn, conn.cursor() as cur:
         cur.execute(
             """
-                SELECT id, url, url_hash, title, source, author, published_at,
-                       summary_raw, content, category, relevance_score, thread_id
-                FROM articles
-                ORDER BY COALESCE(published_at, created_at) DESC
-                LIMIT %s
-                """,
-            (limit,),
+            SELECT source, COUNT(*)::int AS cnt
+            FROM articles
+            WHERE COALESCE(published_at, created_at) >= NOW() - make_interval(hours => %s)
+            GROUP BY source
+            ORDER BY cnt DESC, source ASC
+            """,
+            (lookback_hours,),
         )
-        return list(cur.fetchall())
+        rows = list(cur.fetchall())
+    per_source = {str(r["source"]): int(r["cnt"]) for r in rows}
+    return sum(per_source.values()), per_source
+
+
+def record_github_star_snapshot(
+    repo_full_name: str,
+    stars: int,
+    forks: int = 0,
+    database_url: str | None = None,
+) -> tuple[int | None, int | None]:
+    """Store a GitHub star snapshot and return `(delta_24h, delta_7d)` vs prior snapshots."""
+    with get_connection(database_url) as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT stars FROM github_star_snapshots
+            WHERE repo_full_name = %s AND measured_at <= NOW() - INTERVAL '20 hours'
+            ORDER BY measured_at DESC LIMIT 1
+            """,
+            (repo_full_name,),
+        )
+        row_24h = cur.fetchone()
+        cur.execute(
+            """
+            SELECT stars FROM github_star_snapshots
+            WHERE repo_full_name = %s AND measured_at <= NOW() - INTERVAL '6 days'
+            ORDER BY measured_at DESC LIMIT 1
+            """,
+            (repo_full_name,),
+        )
+        row_7d = cur.fetchone()
+        cur.execute(
+            "INSERT INTO github_star_snapshots (repo_full_name, stars, forks) VALUES (%s, %s, %s)",
+            (repo_full_name, stars, forks),
+        )
+        conn.commit()
+    d24 = (stars - int(row_24h["stars"])) if row_24h else None
+    d7 = (stars - int(row_7d["stars"])) if row_7d else None
+    return d24, d7
 
 
 def upsert_source_health(
@@ -124,6 +223,12 @@ def upsert_artifact(
     github_stars: int | None = None,
     hf_downloads: int | None = None,
     hf_likes: int | None = None,
+    license_spdx: str | None = None,
+    language: str | None = None,
+    latest_release_tag: str | None = None,
+    latest_release_at: str | None = None,
+    stars_delta_24h: int | None = None,
+    stars_delta_7d: int | None = None,
     database_url: str | None = None,
 ) -> None:
     """Insert or update a discovered primary-source artifact."""
@@ -131,16 +236,40 @@ def upsert_artifact(
         with conn.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO artifacts (thread_id, article_id, kind, url, verified, github_stars, hf_downloads, hf_likes, measured_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                INSERT INTO artifacts (
+                    thread_id, article_id, kind, url, verified, github_stars, hf_downloads, hf_likes,
+                    license, language, latest_release_tag, latest_release_at, stars_delta_24h, stars_delta_7d, measured_at
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
                 ON CONFLICT (article_id, url) DO UPDATE SET
                     verified = EXCLUDED.verified,
                     github_stars = COALESCE(EXCLUDED.github_stars, artifacts.github_stars),
                     hf_downloads = COALESCE(EXCLUDED.hf_downloads, artifacts.hf_downloads),
                     hf_likes = COALESCE(EXCLUDED.hf_likes, artifacts.hf_likes),
+                    license = COALESCE(EXCLUDED.license, artifacts.license),
+                    language = COALESCE(EXCLUDED.language, artifacts.language),
+                    latest_release_tag = COALESCE(EXCLUDED.latest_release_tag, artifacts.latest_release_tag),
+                    latest_release_at = COALESCE(EXCLUDED.latest_release_at, artifacts.latest_release_at),
+                    stars_delta_24h = COALESCE(EXCLUDED.stars_delta_24h, artifacts.stars_delta_24h),
+                    stars_delta_7d = COALESCE(EXCLUDED.stars_delta_7d, artifacts.stars_delta_7d),
                     measured_at = NOW()
                 """,
-                (thread_id, article_id, kind, url, verified, github_stars, hf_downloads, hf_likes),
+                (
+                    thread_id,
+                    article_id,
+                    kind,
+                    url,
+                    verified,
+                    github_stars,
+                    hf_downloads,
+                    hf_likes,
+                    license_spdx,
+                    language,
+                    latest_release_tag,
+                    latest_release_at,
+                    stars_delta_24h,
+                    stars_delta_7d,
+                ),
             )
         conn.commit()
 
@@ -154,22 +283,26 @@ def find_nearest_thread(
     *,
     window_days: int = 30,
     database_url: str | None = None,
+    conn: Any | None = None,
 ) -> dict[str, Any] | None:
     """Query `threads.centroid` using the pgvector HNSW cosine index within `window_days`."""
     lit = _vec_literal(embedding)
-    with get_connection(database_url) as conn, conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT id, title, source_count, member_count, centroid::text AS centroid_text,
-                   1 - (centroid <=> %s::vector) AS similarity
-            FROM threads
-            WHERE centroid IS NOT NULL
-              AND last_update_at >= NOW() - make_interval(days => %s)
-            ORDER BY centroid <=> %s::vector
-            LIMIT 1
-            """,
-            (lit, window_days, lit),
-        )
+    sql = """
+        SELECT id, title, source_count, member_count, centroid::text AS centroid_text,
+               1 - (centroid <=> %s::vector) AS similarity
+        FROM threads
+        WHERE centroid IS NOT NULL
+          AND last_update_at >= NOW() - make_interval(days => %s)
+        ORDER BY centroid <=> %s::vector
+        LIMIT 1
+    """
+    if conn is not None:
+        with conn.cursor() as cur:
+            cur.execute(sql, (lit, window_days, lit))
+            row = cur.fetchone()
+            return dict(row) if row else None
+    with get_connection(database_url) as c, c.cursor() as cur:
+        cur.execute(sql, (lit, window_days, lit))
         row = cur.fetchone()
         return dict(row) if row else None
 
@@ -190,30 +323,47 @@ def create_thread_with_article(
     embedding: list[float],
     source: str,
     database_url: str | None = None,
+    conn: Any | None = None,
 ) -> str:
-    """Create a new thread row and link the article to it."""
+    """Create a new thread row, register distinct outlet in `thread_sources`, and link the article."""
     lit = _vec_literal(embedding)
-    with get_connection(database_url) as conn, conn.cursor() as cur:
-        cur.execute(
-            """
-            INSERT INTO threads (title, centroid, source_count, member_count, last_update_at)
-            VALUES (%s, %s::vector, 1, 1, NOW())
-            RETURNING id
-            """,
-            (title, lit),
-        )
-        thread_id = str(cur.fetchone()["id"])
-        cur.execute("UPDATE articles SET thread_id = %s WHERE id = %s", (thread_id, article_id))
-        cur.execute(
-            """
-            INSERT INTO thread_events (thread_id, article_id, what_changed, is_novel)
-            VALUES (%s, %s, %s, TRUE)
-            ON CONFLICT (thread_id, article_id) DO NOTHING
-            """,
-            (thread_id, article_id, f"First report from {source}: {title}"),
-        )
-        conn.commit()
-    return thread_id
+
+    def _run(c: Any) -> str:
+        with c.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO threads (title, centroid, source_count, member_count, last_update_at)
+                VALUES (%s, %s::vector, 1, 1, NOW())
+                RETURNING id
+                """,
+                (title, lit),
+            )
+            thread_id = str(cur.fetchone()["id"])
+            cur.execute("UPDATE articles SET thread_id = %s WHERE id = %s", (thread_id, article_id))
+            cur.execute(
+                """
+                INSERT INTO thread_sources (thread_id, source_name)
+                VALUES (%s, %s)
+                ON CONFLICT (thread_id, source_name) DO NOTHING
+                """,
+                (thread_id, source),
+            )
+            cur.execute(
+                """
+                INSERT INTO thread_events (thread_id, article_id, what_changed, is_novel)
+                VALUES (%s, %s, %s, TRUE)
+                ON CONFLICT (thread_id, article_id) DO NOTHING
+                """,
+                (thread_id, article_id, f"First report from {source}: {title}"),
+            )
+        return thread_id
+
+    if conn is not None:
+        return _run(conn)
+    with get_connection(database_url) as c:
+        tid = _run(c)
+        c.commit()
+    return tid
 
 
 def attach_article_to_thread(
@@ -224,49 +374,85 @@ def attach_article_to_thread(
     new_member_count: int,
     what_changed: str,
     is_novel: bool,
+    source: str = "",
     database_url: str | None = None,
-) -> None:
-    """Attach an article to an existing thread with an exact running-mean centroid update."""
+    conn: Any | None = None,
+) -> int:
+    """Attach an article to an existing thread; corroboration = DISTINCT outlets in `thread_sources`."""
     lit = _vec_literal(new_centroid)
-    with get_connection(database_url) as conn, conn.cursor() as cur:
-        cur.execute(
-            """
-            UPDATE threads
-            SET centroid = %s::vector,
-                member_count = %s,
-                source_count = source_count + 1,
-                last_update_at = NOW()
-            WHERE id = %s
-            """,
-            (lit, new_member_count, thread_id),
-        )
-        cur.execute("UPDATE articles SET thread_id = %s WHERE id = %s", (thread_id, article_id))
-        cur.execute(
-            """
-            INSERT INTO thread_events (thread_id, article_id, what_changed, is_novel)
-            VALUES (%s, %s, %s, %s)
-            ON CONFLICT (thread_id, article_id) DO UPDATE SET
-                what_changed = EXCLUDED.what_changed,
-                is_novel = EXCLUDED.is_novel
-            """,
-            (thread_id, article_id, what_changed, is_novel),
-        )
-        conn.commit()
+
+    def _run(c: Any) -> int:
+        with c.cursor() as cur:
+            if source:
+                cur.execute(
+                    """
+                    INSERT INTO thread_sources (thread_id, source_name)
+                    VALUES (%s, %s)
+                    ON CONFLICT (thread_id, source_name) DO NOTHING
+                    """,
+                    (thread_id, source),
+                )
+            cur.execute(
+                "SELECT COUNT(*)::int AS cnt FROM thread_sources WHERE thread_id = %s",
+                (thread_id,),
+            )
+            distinct_cnt = int(cur.fetchone()["cnt"]) or 1
+            cur.execute(
+                """
+                UPDATE threads
+                SET centroid = %s::vector,
+                    member_count = %s,
+                    source_count = %s,
+                    last_update_at = NOW()
+                WHERE id = %s
+                """,
+                (lit, new_member_count, distinct_cnt, thread_id),
+            )
+            cur.execute("UPDATE articles SET thread_id = %s WHERE id = %s", (thread_id, article_id))
+            cur.execute(
+                """
+                INSERT INTO thread_events (thread_id, article_id, what_changed, is_novel)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (thread_id, article_id) DO UPDATE SET
+                    what_changed = EXCLUDED.what_changed,
+                    is_novel = EXCLUDED.is_novel
+                """,
+                (thread_id, article_id, what_changed, is_novel),
+            )
+        return distinct_cnt
+
+    if conn is not None:
+        return _run(conn)
+    with get_connection(database_url) as c:
+        distinct_cnt = _run(c)
+        c.commit()
+    return distinct_cnt
 
 
-def fetch_thread_events(thread_id: str, database_url: str | None = None) -> list[dict[str, Any]]:
-    with get_connection(database_url) as conn, conn.cursor() as cur:
-        cur.execute(
-            "SELECT event_date, what_changed, is_novel FROM thread_events WHERE thread_id = %s ORDER BY event_date ASC",
-            (thread_id,),
-        )
+def fetch_thread_events(
+    thread_id: str,
+    database_url: str | None = None,
+    conn: Any | None = None,
+) -> list[dict[str, Any]]:
+    sql = "SELECT event_date, what_changed, is_novel FROM thread_events WHERE thread_id = %s ORDER BY event_date ASC"
+    if conn is not None:
+        with conn.cursor() as cur:
+            cur.execute(sql, (thread_id,))
+            return [dict(r) for r in cur.fetchall()]
+    with get_connection(database_url) as c, c.cursor() as cur:
+        cur.execute(sql, (thread_id,))
         return [dict(r) for r in cur.fetchall()]
 
 
 def fetch_artifacts_for_article(article_id: str, database_url: str | None = None) -> list[dict[str, Any]]:
     with get_connection(database_url) as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT kind, url, verified, github_stars, hf_downloads, hf_likes FROM artifacts WHERE article_id = %s",
+            """
+            SELECT kind, url, verified, github_stars, hf_downloads, hf_likes,
+                   license, language, latest_release_tag, latest_release_at, stars_delta_24h, stars_delta_7d
+            FROM artifacts
+            WHERE article_id = %s
+            """,
             (article_id,),
         )
         return [dict(r) for r in cur.fetchall()]
@@ -446,11 +632,11 @@ def fetch_active_subscribers_for_edition(
     edition: str,
     database_url: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Return active, non-paused subscribers whose frequency matches `edition`."""
+    """Return active, non-paused subscribers whose frequency matches `edition` (uses token_version, never legacy token)."""
     with get_connection(database_url) as conn, conn.cursor() as cur:
         cur.execute(
             """
-            SELECT id, email, persona, stack_tags, frequency, format, token
+            SELECT id, email, persona, stack_tags, frequency, format, token_version
             FROM subscribers
             WHERE status = 'active'
               AND (paused_until IS NULL OR paused_until < NOW())
@@ -463,6 +649,33 @@ def fetch_active_subscribers_for_edition(
             (edition, edition),
         )
         return [dict(r) for r in cur.fetchall()]
+
+
+def fetch_suppressed_emails(database_url: str | None = None) -> set[str]:
+    """Return lowercased suppressed addresses from the `suppressions` table."""
+    with get_connection(database_url) as conn, conn.cursor() as cur:
+        cur.execute("SELECT email FROM suppressions")
+        return {str(r["email"]).strip().lower() for r in cur.fetchall()}
+
+
+def update_newsletter_status(
+    newsletter_id: str,
+    status: str,
+    database_url: str | None = None,
+) -> None:
+    """Update newsletter delivery status (`sent`, `failed`, `draft`, `held`)."""
+    with get_connection(database_url) as conn, conn.cursor() as cur:
+        if status == "sent":
+            cur.execute(
+                "UPDATE newsletters SET status = 'sent', sent_at = NOW() WHERE id = %s",
+                (newsletter_id,),
+            )
+        else:
+            cur.execute(
+                "UPDATE newsletters SET status = %s WHERE id = %s",
+                (newsletter_id,),
+            )
+        conn.commit()
 
 
 def fetch_already_sent_ids(newsletter_id: str, database_url: str | None = None) -> set[str]:
@@ -495,6 +708,31 @@ def record_send_log(
                 (newsletter_id, r["subscriber_id"], r["status"], r.get("error") or None),
             )
         conn.commit()
+
+
+def fetch_recent_promises(limit: int = 5, database_url: str | None = None) -> list[dict[str, Any]]:
+    """Fetch real promises from the Promise Ledger for inclusion in the daily email strip."""
+    with get_connection(database_url) as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT entity, promise, due_estimate, made_at, status
+            FROM promises
+            ORDER BY CASE status WHEN 'overdue' THEN 0 WHEN 'kept' THEN 1 ELSE 2 END,
+                     made_at DESC
+            LIMIT %s
+            """,
+            (limit,),
+        )
+        return [
+            {
+                "entity": str(r["entity"]),
+                "promise": str(r["promise"]),
+                "due_estimate": str(r["due_estimate"]) if r.get("due_estimate") else None,
+                "made_at": str(r["made_at"])[:10] if r.get("made_at") else None,
+                "status": str(r["status"]),
+            }
+            for r in cur.fetchall()
+        ]
 
 
 def fetch_weekly_intelligence(database_url: str | None = None) -> dict[str, Any]:

@@ -1,6 +1,6 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
-import { ISSUES } from "../../data/site-data";
+import { ISSUES, formatRepoLine, signalClass, signalFill } from "../../data/site-data";
 
 export function getStaticPaths() {
   return ISSUES.map((issue, idx) => ({
@@ -15,31 +15,130 @@ export function getStaticPaths() {
 
 const { issue, prev, next } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const featured = issue.stories[0] ?? null;
+const rest = issue.stories.slice(1);
+const fullStories = rest.slice(0, 4);
+const overflowHits = rest.slice(4).map((s) => ({
+  category: s.category,
+  title: s.title,
+  url: s.url || s.receipts?.[0]?.url || "#",
+  signalScore: s.signalScore,
+  source: s.receipts?.[0]?.label || "Primary",
+}));
+const quickHits = [...issue.quickHits, ...overflowHits];
 ---
 <BaseLayout title={`No. ${issue.number} — ${issue.headline}`} description={issue.headline}>
   <article class="container" style="max-width:740px;padding:36px 24px 60px;">
     <div class="receipt-card">
       <div class="receipt-head">
-        <div class="mono" style="color:#c9c5ee;">NO. {issue.number} &middot; {issue.displayDate} &middot; {issue.readMinutes} MIN READ</div>
+        <div class="mono" style="color:#c9c5ee;">NO. {issue.number} &middot; {issue.displayDate} &middot; {issue.stories.length + issue.quickHits.length} STORIES &middot; {issue.droppedCount} DROPPED &middot; {issue.readMinutes} MIN READ</div>
         <h1 style="margin:12px 0 8px;font-size:clamp(26px,4vw,34px);line-height:1.15;color:#fff;">{issue.headline}</h1>
         <hr class="tear-line-dark" />
-        <div class="receipt-strip">VERIFIED {issue.verifiedCount} &middot; SELF-REPORTED {issue.selfReportedCount} &middot; RUMOR {issue.rumorCount} &middot; DROPPED {issue.droppedCount}</div>
+        <div class="receipt-strip">VERIFIED {issue.verifiedCount} &middot; SELF-REPORTED {issue.selfReportedCount} &middot; RUMOR {issue.rumorCount}</div>
       </div>
       <div class="receipt-body">
-        {issue.stories.map((s) => (
-          <section style="padding:18px 0;border-bottom:1px solid var(--sp-border);">
-            <span class="chip chip-verified">{s.category} &middot; Signal {s.signalScore}</span>
-            {s.updateSince && <span class="mono" style="margin-left:8px;color:var(--sp-accent);">Update since {s.updateSince}</span>}
-            <h2 style="margin:10px 0 8px;font-size:21px;">{s.title}</h2>
-            <p style="margin:0 0 10px;">{s.blurb}</p>
-            <div style="background:var(--sp-accent-soft);border-left:3px solid var(--sp-accent);padding:10px 12px;font-size:14px;margin-bottom:10px;">
-              <strong>For engineers:</strong> {s.lensEngineer}
+        {issue.byTheNumbers.length === 3 && (
+          <section style="margin-bottom:20px;">
+            <div class="mono muted" style="margin-bottom:10px;">BY THE NUMBERS</div>
+            <div class="grid-3">
+              {issue.byTheNumbers.map((st) => (
+                <div style="background:var(--sp-accent-soft);border-radius:8px;padding:12px;">
+                  <div style="font-size:22px;font-weight:800;">{st.value}</div>
+                  <div class="mono muted" style="margin-top:4px;">{st.label}</div>
+                </div>
+              ))}
             </div>
+          </section>
+        )}
+
+        {featured && (
+          <section id="story-1" style="border:1px solid var(--sp-border);border-radius:10px;padding:20px;margin-bottom:20px;background:var(--sp-surface);">
+            <div class="mono muted" style="margin-bottom:8px;">IF YOU READ ONLY ONE THING</div>
+            <span class={`chip ${signalClass(featured.signalLabel)}`}>{featured.category}</span>
+            <h2 style="margin:10px 0 8px;font-size:22px;line-height:1.25;">
+              <a href={featured.url || featured.receipts?.[0]?.url || "#"} style="color:var(--sp-text);text-decoration:none;">{featured.title}</a>
+            </h2>
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+              <span class="signal-meter" aria-label={`Signal ${featured.signalScore} out of 100`}>
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <span class="sig-cell" style={`background:${i < Math.round(featured.signalScore / 20) ? signalFill(featured.signalLabel) : "var(--sp-border)"};`}></span>
+                ))}
+              </span>
+              <span class="mono" style="color:var(--sp-text);">Signal {featured.signalScore} &middot; {featured.signalLabel}</span>
+            </div>
+            <p style="margin:0 0 12px;">{featured.blurb}</p>
+            {(featured.lensEngineer || featured.lenses?.engineer) && (
+              <div style="background:var(--sp-accent-soft);border-left:3px solid var(--sp-accent);padding:10px 12px;font-size:14px;margin-bottom:12px;">
+                <strong>For engineers:</strong> {featured.lensEngineer || featured.lenses?.engineer}
+              </div>
+            )}
+            {formatRepoLine(featured.repoMeta) && (
+              <div class="mono muted" style="margin-bottom:6px;">{formatRepoLine(featured.repoMeta)}</div>
+            )}
+            <div class="mono muted">
+              RECEIPTS: {featured.receipts.map((r) => <a href={r.url} style="margin-right:10px;">{r.label}</a>)}
+            </div>
+          </section>
+        )}
+
+        {fullStories.map((s, idx) => (
+          <section id={`story-${idx + 2}`} style="padding:18px 0;border-bottom:1px solid var(--sp-border);">
+            <span class={`chip ${signalClass(s.signalLabel)}`}>{s.category}</span>
+            {s.updateSince && <span class="mono" style="margin-left:8px;color:var(--sp-accent);">Update since {s.updateSince}</span>}
+            <h2 style="margin:10px 0 8px;font-size:20px;line-height:1.3;">
+              <a href={s.url || s.receipts?.[0]?.url || "#"} style="color:var(--sp-text);text-decoration:none;">{s.title}</a>
+            </h2>
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+              <span class="signal-meter" aria-label={`Signal ${s.signalScore} out of 100`}>
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <span class="sig-cell" style={`background:${i < Math.round(s.signalScore / 20) ? signalFill(s.signalLabel) : "var(--sp-border)"};`}></span>
+                ))}
+              </span>
+              <span class="mono" style="color:var(--sp-text);">Signal {s.signalScore} &middot; {s.signalLabel}</span>
+            </div>
+            <p style="margin:0 0 10px;">{s.blurb}</p>
+            {(s.lensEngineer || s.lenses?.engineer) && (
+              <div style="background:var(--sp-accent-soft);border-left:3px solid var(--sp-accent);padding:10px 12px;font-size:14px;margin-bottom:10px;">
+                <strong>For engineers:</strong> {s.lensEngineer || s.lenses?.engineer}
+              </div>
+            )}
+            {formatRepoLine(s.repoMeta) && (
+              <div class="mono muted" style="margin-bottom:6px;">{formatRepoLine(s.repoMeta)}</div>
+            )}
             <div class="mono muted">
               RECEIPTS: {s.receipts.map((r) => <a href={r.url} style="margin-right:10px;">{r.label}</a>)}
             </div>
           </section>
         ))}
+
+        {quickHits.length > 0 && (
+          <section style="padding-top:20px;">
+            <div class="mono muted" style="margin-bottom:12px;">QUICK HITS</div>
+            <div class="grid-2">
+              {quickHits.map((h) => (
+                <div style="border:1px solid var(--sp-border);border-radius:8px;padding:12px 14px;background:var(--sp-surface);">
+                  <div class="mono" style="color:var(--sp-accent);">{h.category}</div>
+                  <div style="font-weight:700;font-size:15px;margin:4px 0 6px;">
+                    <a href={h.url} style="color:var(--sp-text);text-decoration:none;">{h.title}</a>
+                  </div>
+                  <div class="mono muted">Signal {h.signalScore ?? h.signal_score ?? 0} &middot; {h.source || "Primary"}</div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {issue.promises.length > 0 && (
+          <section style="margin-top:24px;padding:16px 0;border-top:2px dashed var(--sp-tear);border-bottom:2px dashed var(--sp-tear);">
+            <div class="mono muted" style="margin-bottom:8px;">PROMISE LEDGER</div>
+            {issue.promises.map((p) => (
+              <div style="font-size:14px;margin-bottom:6px;">
+                <span class="chip chip-rumor" style="margin-right:6px;">{p.status}</span>
+                <strong>{p.entity}:</strong> “{p.promise}”
+              </div>
+            ))}
+          </section>
+        )}
       </div>
     </div>
 

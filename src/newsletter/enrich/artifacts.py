@@ -25,6 +25,12 @@ class EnrichedArtifact:
     github_stars: int | None = None
     hf_downloads: int | None = None
     hf_likes: int | None = None
+    license_spdx: str | None = None
+    language: str | None = None
+    latest_release_tag: str | None = None
+    latest_release_at: str | None = None
+    stars_delta_24h: int | None = None
+    stars_delta_7d: int | None = None
 
 
 def verify_url(url: str, *, user_agent: str, timeout_seconds: float = 8.0, client: httpx.Client | None = None) -> bool:
@@ -64,6 +70,10 @@ def enrich_article_artifacts(
         stars: int | None = None
         downloads: int | None = None
         likes: int | None = None
+        license_spdx: str | None = None
+        language: str | None = None
+        latest_release_tag: str | None = None
+        latest_release_at: str | None = None
         verified = False
 
         if kind == "repo":
@@ -75,6 +85,10 @@ def enrich_article_artifacts(
                 if stats:
                     verified = True
                     stars = stats["stars"]
+                    license_spdx = stats.get("license") or None
+                    language = stats.get("language") or None
+                    latest_release_tag = stats.get("latest_release_tag") or None
+                    latest_release_at = stats.get("latest_release_at") or None
         elif kind == "model":
             model_id = parse_hf_model_id(url)
             if model_id:
@@ -94,6 +108,10 @@ def enrich_article_artifacts(
                 github_stars=stars,
                 hf_downloads=downloads,
                 hf_likes=likes,
+                license_spdx=license_spdx,
+                language=language,
+                latest_release_tag=latest_release_tag,
+                latest_release_at=latest_release_at,
             )
         )
     return results

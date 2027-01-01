@@ -7,6 +7,7 @@ from html import escape
 from typing import Any
 
 from newsletter.evals.heal import HealOutcome
+from newsletter.evals.judge import overall_item_mean
 
 
 def build_scorecard_data(
@@ -17,25 +18,36 @@ def build_scorecard_data(
     outcome: HealOutcome,
     models: dict[str, str],
     prompt_versions: dict[str, str],
+    per_source_counts: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     """Assemble safe, public scorecard metrics for an issue."""
     scores = list(outcome.scores_by_id.values())
     avg_faith = round(sum(s.faithfulness for s in scores) / len(scores), 2) if scores else 0.0
     avg_signal_honesty = round(sum(s.signal_honesty for s in scores) / len(scores), 2) if scores else 0.0
+    avg_newsworthiness = round(sum(s.newsworthiness for s in scores) / len(scores), 2) if scores else 0.0
     avg_clarity = round(sum(s.clarity for s in scores) / len(scores), 2) if scores else 0.0
     signal_dist = Counter(str(it.get("signal_label", "Unknown")) for it in outcome.kept_items)
+
+    suspicious_leniency = bool(scores) and all(overall_item_mean(s) >= 5.0 for s in scores)
+    quality_flags: list[str] = []
+    if suspicious_leniency:
+        quality_flags.append("suspicious leniency")
 
     return {
         "issue_date": issue_date,
         "product_name": product_name,
         "status": outcome.status,
         "stories_considered": stories_considered,
+        "per_source_counts": dict(per_source_counts or {}),
         "items_published": len(outcome.kept_items),
         "items_dropped": len(outcome.dropped_items),
         "overall_score": outcome.overall_score,
         "faithfulness_avg": avg_faith,
         "signal_honesty_avg": avg_signal_honesty,
+        "newsworthiness_avg": avg_newsworthiness,
         "clarity_avg": avg_clarity,
+        "suspicious_leniency": suspicious_leniency,
+        "quality_flags": quality_flags,
         "heal_iterations": outcome.iterations_used,
         "heal_actions": [
             {"article_id": a.article_id, "iteration": a.iteration, "action": a.action, "reason": a.reason}

@@ -14,7 +14,7 @@ def retrieve_similar_articles(
     vectorstore: Any | None = None,
 ) -> list[dict[str, Any]]:
     """Retrieve top-k semantically similar articles with metadata and text snippets."""
-    store = vectorstore or build_vectorstore()
+    store = vectorstore or build_vectorstore(task_type="retrieval_query")
     docs_and_scores = store.similarity_search_with_score(query, k=k)
     results: list[dict[str, Any]] = []
     for doc, score in docs_and_scores:

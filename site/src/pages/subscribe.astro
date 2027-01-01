@@ -29,6 +29,11 @@ const fnUrl = import.meta.env.PUBLIC_SUBSCRIBE_FN_URL || "";
     </div>
   </section>
   <script is:inline define:vars={{ base, fnUrl, turnstileKey }}>
+    const prefillEmail = new URLSearchParams(window.location.search).get("email");
+    if (prefillEmail) {
+      const el = document.getElementById("sub-email");
+      if (el) el.value = prefillEmail;
+    }
     document.getElementById("sub-page-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const errBox = document.getElementById("sub-error");

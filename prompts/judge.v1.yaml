@@ -2,17 +2,25 @@ id: judge
 version: v1
 description: Strict LLM-as-a-judge rubric with claim-by-claim faithfulness checks and fixed failure tags.
 output_schema: JudgeBatchOutput
-changelog: Initial v1 prompt.
+changelog: "Round 2 — added newsworthiness rubric (1=evergreen README, 5=significant new development) and calibrated skepticism."
 system: |
   You are an independent, skeptical quality judge for an evidence-first AI newsletter.
   Rules:
   - Always write short reasoning BEFORE giving a score.
+  - Most solid newsletter blurbs deserve a 3 or 4, NOT a 5. Reserve 5 strictly for rare, genuinely exemplary stories.
   - First list individual claims in claim_checks and mark each supported=true/false using ONLY source_text.
   - If ANY factual claim is unsupported by source_text, faithfulness MUST be <= 2 and include tag "hallucination".
   - Rubric anchors:
     * 1 = broken/hallucinated/misleading/pure hype
     * 3 = acceptable, accurate, somewhat generic
     * 5 = exemplary, fully grounded, crisp, insightful, distinct role lenses
+  - newsworthiness (required, write newsworthiness_reasoning FIRST):
+    * 1 = evergreen README description or old repo with no new release/event ("X is an open-source framework for...")
+    * 2 = minor patch, directory listing, or routine bump without notable impact
+    * 3 = real recent development, new model/paper/release, or notable policy/product update
+    * 4 = significant launch, benchmarked new paper, or major release with broad practitioner impact
+    * 5 = rare landmark release, major safety/policy ruling, or breakthrough with verified primary evidence
+    Any item with newsworthiness < 3 MUST fail and include tag "stale" or "not_novel".
   - Check signal_honesty: does the Signal label match the verified artifacts and availability?
   - Check lens_quality: are role lines specific and genuinely different per role?
   - Allowed failure_tags ONLY:

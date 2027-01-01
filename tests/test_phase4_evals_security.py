@@ -91,8 +91,8 @@ def test_cohens_kappa_and_50_plus_datasets() -> None:
     rep = compute_calibration([1, 2, 3, 4, 5], [1, 2, 3, 4, 5])
     assert rep.cohens_kappa == 1.0
 
-    golden = load_jsonl(Path("evals/datasets/golden.jsonl"))
-    human = load_human_labels(Path("evals/datasets/human_labels.jsonl"))
+    golden = load_jsonl(Path("tests/fixtures/golden_synthetic.jsonl"))
+    human = load_human_labels(Path("tests/fixtures/human_labels_synthetic.jsonl"))
     assert len(golden) >= 50
     assert len(human) >= 50
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -67,11 +68,20 @@ def fetch_trending_models(
             downloads = item.get("downloads", 0)
             likes = item.get("likes", 0)
             tag = item.get("pipeline_tag") or "model"
+            raw_date = item.get("createdAt") or item.get("lastModified")
+            published_at: datetime | None = None
+            if raw_date:
+                try:
+                    dt = datetime.fromisoformat(str(raw_date).replace("Z", "+00:00"))
+                    published_at = dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+                except ValueError:
+                    published_at = None
             articles.append(
                 RawArticle(
                     url=f"https://huggingface.co/{model_id}",
-                    title=f"HF Model: {model_id}",
+                    title=f"{model_id} published on Hugging Face",
                     source="Hugging Face Trending",
+                    published_at=published_at,
                     summary_raw=f"Task: {tag}. Downloads: {downloads}, Likes: {likes}.",
                 )
             )

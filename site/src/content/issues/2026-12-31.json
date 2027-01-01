@@ -2,7 +2,7 @@
   "slug": "2026-12-31",
   "number": "001",
   "date": "2026-12-31",
-  "headline": "Open Source Agent Frameworks and Infrastructure Updates",
+  "headline": "Open Source Agent Infrastructure and Workflow Tools",
   "readMinutes": 2,
   "verifiedCount": 7,
   "selfReportedCount": 0,
@@ -10,107 +10,240 @@
   "droppedCount": 0,
   "stories": [
     {
-      "id": "9240e8d8-b147-49c1-93f8-230ee7a7dad5",
-      "title": "GitHub: bytedance/deer-flow",
-      "category": "Open Source",
-      "signalScore": 73,
-      "signalLabel": "Shipped & verifiable",
-      "blurb": "DeerFlow 2.0 has launched as a ground-up rewrite of the original research framework. This open-source agent harness orchestrates sub-agents, memory, and sandboxes to execute complex tasks using extensible skills. The project now integrates InfoQuest, an intelligent search and crawling toolset developed by BytePlus.",
-      "lensEngineer": "DeerFlow 2.0 provides an extensible open-source agent harness integrating sub-agents, memory, sandboxes, and InfoQuest tools.",
-      "receipts": [
-        {
-          "label": "Source",
-          "url": "https://github.com/bytedance/deer-flow"
-        }
-      ]
-    },
-    {
       "id": "c4b2cfe6-981b-47d6-ac15-bf1f7186bb6e",
-      "title": "GitHub: firecrawl/firecrawl",
+      "title": "Firecrawl turns JavaScript-heavy sites into clean Markdown for AI agents",
       "category": "Open Source",
       "signalScore": 79,
       "signalLabel": "Shipped & verifiable",
-      "blurb": "Firecrawl provides knowledge infrastructure designed to connect AI agents to the web and external data sources like research papers and company filings. It offers local, cloud, and self-hosted deployment options to convert web content into clean Markdown or structured data for agent consumption.",
-      "lensEngineer": "Deploy Firecrawl locally, in the cloud, or self-hosted to convert web data into Markdown or structured data via APIs.",
+      "blurb": "Firecrawl provides infrastructure for AI agents to interact with the web and external data sources like company filings and research papers. It offers local, self-hosted, and cloud-based options to convert web content into clean Markdown or structured data. The service is designed to handle JavaScript-heavy sites and dynamic applications for real-time agent workflows.",
+      "lensEngineer": "Integrate local, self-hosted, or cloud web-scraping infrastructure to feed agents clean Markdown from JavaScript-heavy sites.",
       "receipts": [
         {
-          "label": "Source",
+          "label": "GitHub",
           "url": "https://github.com/firecrawl/firecrawl"
         }
-      ]
-    },
-    {
-      "id": "86ee3ebd-fcee-4451-a804-0559ffb18a3f",
-      "title": "GitHub: Tencent/WeKnora",
-      "category": "Open Source",
-      "signalScore": 82,
-      "signalLabel": "Shipped & verifiable",
-      "blurb": "WeKnora is an open-source, LLM-powered framework for enterprise document understanding, semantic retrieval, and reasoning. It enables teams to organize knowledge bases that support RAG, multi-step agentic tasks, and wiki-style documentation, with support for over 10 document formats and various enterprise integrations.",
-      "lensEngineer": "WeKnora offers open-source integration for over 10 document formats, supporting RAG, semantic retrieval, and enterprise connectors.",
-      "receipts": [
+      ],
+      "url": "https://github.com/firecrawl/firecrawl",
+      "lenses": {
+        "engineer": "Integrate local, self-hosted, or cloud web-scraping infrastructure to feed agents clean Markdown from JavaScript-heavy sites."
+      },
+      "repoMeta": {
+        "full_name": "firecrawl/firecrawl",
+        "stars": 226833,
+        "license": "AGPL-3.0",
+        "language": "TypeScript",
+        "latest_release_tag": "v2.11.0",
+        "latest_release_at": "2026-06-19T15:09:30Z"
+      },
+      "artifacts": [
         {
-          "label": "Source",
-          "url": "https://github.com/Tencent/WeKnora"
+          "kind": "repo",
+          "url": "https://github.com/firecrawl/firecrawl",
+          "verified": true
         }
       ]
     },
     {
-      "id": "994fcc84-7fba-4f00-9fe0-117d66d48123",
-      "title": "GitHub: AmaLS367/AmaFloat",
-      "category": "Models & Tools",
-      "signalScore": 61,
+      "id": "de477316-209c-46b0-bf41-541da28e1388",
+      "title": "LlamaFactory supports LoRA and QLoRA fine-tuning across GPUs and NPUs",
+      "category": "Open Source",
+      "signalScore": 67,
       "signalLabel": "Shipped & verifiable",
-      "blurb": "AmaFloat is a lossless compression codec and inference runtime for BF16 LLMs and diffusion models. By using Huffman coding on weights, it achieves approximately 33% VRAM savings and faster decoding speeds without calibration data or perplexity loss. It is built using Rust, CUDA, Vulkan, and Metal.",
-      "lensEngineer": "AmaFloat uses Huffman coding in Rust, CUDA, Vulkan, and Metal to compress BF16 models without calibration data.",
+      "blurb": "LlamaFactory is an open-source framework for fine-tuning a wide range of large language models, including LLaMA, Mistral, and Qwen. It supports various training methods such as supervised fine-tuning, DPO, and PPO, alongside advanced optimization techniques like LoRA and QLoRA. The project provides documentation for deployment across multiple hardware backends, including AMD GPUs and Ascend NPUs.",
+      "lensEngineer": "Deploy fine-tuning pipelines using LoRA and QLoRA across diverse hardware backends like AMD GPUs and Ascend NPUs.",
       "receipts": [
         {
-          "label": "Source",
-          "url": "https://github.com/AmaLS367/AmaFloat"
+          "label": "GitHub",
+          "url": "https://github.com/hiyouga/LlamaFactory"
+        }
+      ],
+      "url": "https://github.com/hiyouga/LlamaFactory",
+      "lenses": {
+        "engineer": "Deploy fine-tuning pipelines using LoRA and QLoRA across diverse hardware backends like AMD GPUs and Ascend NPUs."
+      },
+      "repoMeta": {
+        "full_name": "hiyouga/LlamaFactory",
+        "stars": 76757,
+        "license": "Apache-2.0",
+        "language": "Python",
+        "latest_release_tag": "v0.9.5",
+        "latest_release_at": "2026-05-30T15:57:58Z"
+      },
+      "artifacts": [
+        {
+          "kind": "repo",
+          "url": "https://github.com/hiyouga/LlamaFactory",
+          "verified": true
         }
       ]
     },
     {
       "id": "10c3cdaf-0829-4641-8cc6-26d18526312c",
-      "title": "GitHub: avibe-bot/avibe",
+      "title": "Avibe runs a local-first AI agent workspace with an on-device vault",
       "category": "Open Source",
-      "signalScore": 82,
+      "signalScore": 79,
       "signalLabel": "Shipped & verifiable",
-      "blurb": "Avibe is a local-first Agent OS that allows AI partners to operate directly on a user's Mac or PC. It manages files, schedules tasks, and interacts with other coding agents while keeping data local. The platform supports cross-device access and integrates with existing AI subscriptions or API keys.",
-      "lensEngineer": "Avibe is a local-first Agent OS supporting cross-device access and integration with existing API keys.",
+      "blurb": "Avibe is a local-first Agent OS that allows AI partners to operate directly on a user's Mac or PC. It manages tasks like web research, file organization, and background monitoring while keeping sensitive data like passwords in a local vault. The platform integrates with existing AI subscriptions or API keys and provides cross-device access via desktop and mobile applications.",
+      "lensEngineer": "Integrate local-first desktop apps with existing AI subscriptions and API keys while securing data in a local vault.",
       "receipts": [
         {
-          "label": "Source",
+          "label": "GitHub",
           "url": "https://github.com/avibe-bot/avibe"
+        }
+      ],
+      "url": "https://github.com/avibe-bot/avibe",
+      "lenses": {
+        "engineer": "Integrate local-first desktop apps with existing AI subscriptions and API keys while securing data in a local vault."
+      },
+      "repoMeta": {
+        "full_name": "avibe-bot/avibe",
+        "stars": 666,
+        "license": "MIT",
+        "language": "Python",
+        "latest_release_tag": "v3.2.14",
+        "latest_release_at": "2026-12-18T16:14:04Z"
+      },
+      "artifacts": [
+        {
+          "kind": "repo",
+          "url": "https://github.com/avibe-bot/avibe",
+          "verified": true
         }
       ]
     },
     {
       "id": "49f1f523-465d-4f82-bcac-807d5cc56623",
-      "title": "GitHub: minipuft/claude-prompts-mcp",
+      "title": "Claude Prompts MCP adds reusable chains and gates for coding agents",
       "category": "Models & Tools",
-      "signalScore": 85,
+      "signalScore": 82,
       "signalLabel": "Shipped & verifiable",
-      "blurb": "Claude Prompts provides a workflow layer for AI coding harnesses, enabling reusable prompt resources, composable chains, and validation gates. It is compatible with multiple clients including Claude Code, Cursor, and Windsurf, allowing users to share and execute complex prompt workflows across different environments.",
-      "lensEngineer": "Claude Prompts MCP integrates with Claude Code, Cursor, and Windsurf to execute prompt chains and validation gates.",
+      "blurb": "Claude Prompts is a workflow layer designed to manage reusable prompts, composable chains, and validation gates for AI coding environments. It supports multiple clients including Claude Code, Cursor, and VS Code. The tool enables users to export client-native skills and share reusable prompt resources across teams, functioning as a plugin for existing AI coding harnesses.",
+      "lensEngineer": "Manage reusable prompt chains and validation gates via plugins for Claude Code, Cursor, and VS Code.",
       "receipts": [
         {
-          "label": "Source",
+          "label": "GitHub",
           "url": "https://github.com/minipuft/claude-prompts-mcp"
+        }
+      ],
+      "url": "https://github.com/minipuft/claude-prompts-mcp",
+      "lenses": {
+        "engineer": "Manage reusable prompt chains and validation gates via plugins for Claude Code, Cursor, and VS Code."
+      },
+      "repoMeta": {
+        "full_name": "minipuft/claude-prompts-mcp",
+        "stars": 192,
+        "license": "MIT",
+        "language": "TypeScript",
+        "latest_release_tag": "v5.1.1",
+        "latest_release_at": "2026-10-06T22:45:44Z"
+      },
+      "artifacts": [
+        {
+          "kind": "repo",
+          "url": "https://github.com/minipuft/claude-prompts-mcp",
+          "verified": true
         }
       ]
     },
     {
       "id": "d333f33d-2003-409d-aaf5-35f32c1ffd6d",
-      "title": "GitHub: yicheng47/runner",
+      "title": "Runner multiplexes coding agents in real terminals with Rust and GPUI",
       "category": "Open Source",
       "signalScore": 82,
       "signalLabel": "Shipped & verifiable",
-      "blurb": "Runner is a terminal multiplexer built for coding agents, allowing users to manage multi-agent teams and missions in real-time. It features a Rust-based desktop interface and mobile support for monitoring agent activity, reviewing diffs, and interacting with crews across local networks or Tailscale connections.",
-      "lensEngineer": "Runner provides a Rust-based desktop and mobile multiplexer for monitoring multi-agent teams over local networks or Tailscale.",
+      "blurb": "Runner is a terminal multiplexer built for coding agents, allowing them to work in real terminals while providing a shared feed for human review. It supports multi-agent teams, mission-based task execution, and cross-device synchronization via local networks or Tailscale. The native desktop application is built with Rust and GPUI, keeping session history local to the user's machine.",
+      "lensEngineer": "Build real-terminal integrations with Rust and GPUI, syncing agent sessions locally via Tailscale or local networks.",
       "receipts": [
         {
-          "label": "Source",
+          "label": "GitHub",
           "url": "https://github.com/yicheng47/runner"
+        }
+      ],
+      "url": "https://github.com/yicheng47/runner",
+      "lenses": {
+        "engineer": "Build real-terminal integrations with Rust and GPUI, syncing agent sessions locally via Tailscale or local networks."
+      },
+      "repoMeta": {
+        "full_name": "yicheng47/runner",
+        "stars": 696,
+        "license": "MIT",
+        "language": "Rust",
+        "latest_release_tag": "v0.23.1",
+        "latest_release_at": "2026-12-30T07:17:15Z"
+      },
+      "artifacts": [
+        {
+          "kind": "repo",
+          "url": "https://github.com/yicheng47/runner",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "48636f83-a8bb-4507-b0ef-ace0374f3d61",
+      "title": "Cindy coordinates multi-model AI agents on self-hosted hardware",
+      "category": "Open Source",
+      "signalScore": 82,
+      "signalLabel": "Shipped & verifiable",
+      "blurb": "Cindy is an open-source AI agent platform that enables users to manage tasks across computers and mobile devices. It supports switching between different AI models and harnesses while maintaining context across sessions. The platform allows for remote desktop operation and team-based agent coordination, using the user's own hardware as the server infrastructure.",
+      "lensEngineer": "Configure multi-model agent platforms using local hardware as server infrastructure for cross-device synchronization.",
+      "receipts": [
+        {
+          "label": "GitHub",
+          "url": "https://github.com/makecindy/cindy"
+        }
+      ],
+      "url": "https://github.com/makecindy/cindy",
+      "lenses": {
+        "engineer": "Configure multi-model agent platforms using local hardware as server infrastructure for cross-device synchronization."
+      },
+      "repoMeta": {
+        "full_name": "makecindy/cindy",
+        "stars": 11877,
+        "license": "Apache-2.0",
+        "language": "TypeScript",
+        "latest_release_tag": "v0.1.218",
+        "latest_release_at": "2026-12-31T03:07:08Z"
+      },
+      "artifacts": [
+        {
+          "kind": "repo",
+          "url": "https://github.com/makecindy/cindy",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "id": "7b37cac2-e230-4eb9-99df-5b0d303e60a6",
+      "title": "Chaos treats AI agents as function calls in a standalone language",
+      "category": "Open Source",
+      "signalScore": 64,
+      "signalLabel": "Shipped & verifiable",
+      "blurb": "Chaos is a programming language that treats AI agents as function calls, allowing for the integration of standard code, AI models, and tools within a single program. It supports task delegation between agents and automated verification through user-defined tests. The project includes a CLI for running experiments and generating interactive reports, and it can operate offline without requiring external model configurations.",
+      "lensEngineer": "Integrate AI models and standard code using functional programming paradigms with built-in CLI experiment runners.",
+      "receipts": [
+        {
+          "label": "GitHub",
+          "url": "https://github.com/Cattmonkey/ChaosIntelligence"
+        }
+      ],
+      "url": "https://github.com/Cattmonkey/ChaosIntelligence",
+      "lenses": {
+        "engineer": "Integrate AI models and standard code using functional programming paradigms with built-in CLI experiment runners."
+      },
+      "repoMeta": {
+        "full_name": "Cattmonkey/ChaosIntelligence",
+        "stars": 451,
+        "license": null,
+        "language": "Python",
+        "latest_release_tag": "v0.159.0",
+        "latest_release_at": "2026-12-28T06:27:22Z"
+      },
+      "artifacts": [
+        {
+          "kind": "repo",
+          "url": "https://github.com/Cattmonkey/ChaosIntelligence",
+          "verified": true
         }
       ]
     }
@@ -123,7 +256,7 @@
     "stories_considered": 7,
     "items_published": 7,
     "items_dropped": 0,
-    "overall_score": 4.88,
+    "overall_score": 5.0,
     "faithfulness_avg": 5.0,
     "signal_honesty_avg": 5.0,
     "clarity_avg": 5.0,
@@ -155,5 +288,15 @@
       "revise": "v1",
       "improver": "v1"
     }
-  }
+  },
+  "subject": "Open-source agent infrastructure & workflow tools",
+  "preheader": "Seven verified open-source AI repos checked against GitHub, with licenses, languages, and primary receipts.",
+  "readOneTitle": "Firecrawl turns JavaScript-heavy sites into clean Markdown for AI agents",
+  "readOneReason": "",
+  "intro": "",
+  "tldr": [],
+  "glanceItems": [],
+  "byTheNumbers": [],
+  "quickHits": [],
+  "promises": []
 }

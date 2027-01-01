@@ -8,10 +8,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from newsletter.config import get_settings, load_personas_config, load_signal_config
+from newsletter.config import (
+    get_settings,
+    load_personas_config,
+    load_signal_config,
+    load_thresholds_config,
+)
 from newsletter.deliver.smtp_sender import SMTPSender, send_to_subscribers
 from newsletter.deliver.variants import build_all_persona_variants
-from newsletter.enrich.primary_sources import is_primary_source
+from newsletter.enrich.primary_sources import is_primary_source, parse_github_repo
 from newsletter.evals.heal import heal_issue
 from newsletter.evals.judge import judge_items_batch
 from newsletter.evals.scorecard import build_scorecard_data
@@ -32,26 +37,33 @@ from newsletter.rag.embeddings import (
     Embedder,
     article_embedding_text,
     build_google_embedder,
-    fallback_hash_embedding,
     running_mean_vector,
 )
 from newsletter.rag.novelty import check_article_novelty
-from newsletter.render.render import estimate_reading_minutes, render_daily_issue
+from newsletter.render.render import (
+    _receipt_label,
+    estimate_reading_minutes,
+    render_daily_issue,
+)
 from newsletter.render.site import write_issue_json
 from newsletter.signal.evidence import extract_signal_evidence_batch
-from newsletter.signal.score import compute_signal_score
+from newsletter.signal.score import classify_source_type, compute_impact_score, compute_signal_score
 from newsletter.store.repositories import (
     attach_article_to_thread,
+    count_articles_in_window,
     create_thread_with_article,
     fetch_active_subscribers_for_edition,
     fetch_already_sent_ids,
     fetch_artifacts_for_article,
     fetch_recent_articles,
+    fetch_recent_promises,
+    fetch_suppressed_emails,
     fetch_thread_events,
     parse_vec_literal,
     persist_newsletter_run,
     record_send_log,
     save_signal_and_claims,
+    update_newsletter_status,
 )
 
 logger = logging.getLogger(__name__)
@@ -95,15 +107,94 @@ def pre_filter_candidates(
     primary_domains: list[str],
     *,
     limit: int = 20,
+    max_repo_model: int = 4,
 ) -> list[dict[str, Any]]:
-    """Deterministic Python triage (0 LLM calls) picking the highest-value candidates before ranking."""
-    def _heuristic(art: dict[str, Any]) -> tuple[int, int]:
-        url = str(art.get("url", ""))
-        primary_bonus = 2 if is_primary_source(url, primary_domains) else 0
-        summary_len = len(str(art.get("summary_raw", "")))
-        return (primary_bonus, summary_len)
+    """Balanced deterministic triage (0 LLM calls): NO flat github bonus, round-robin by source type."""
+    _ = primary_domains  # intentionally no flat github.com domain bonus
+    bucket_order = ("lab", "research", "news", "hn", "release", "repo", "model")
+    buckets: dict[str, list[dict[str, Any]]] = {k: [] for k in bucket_order}
 
-    return sorted(articles, key=_heuristic, reverse=True)[:limit]
+    for art in articles:
+        stype = classify_source_type(str(art.get("source", "")), str(art.get("url", "")))
+        buckets.setdefault(stype, []).append(art)
+
+    def _recency_key(a: dict[str, Any]) -> tuple[str, int]:
+        pub = str(a.get("published_at") or a.get("created_at") or "")
+        return (pub, len(str(a.get("summary_raw", ""))))
+
+    for k in buckets:
+        buckets[k].sort(key=_recency_key, reverse=True)
+
+    selected: list[dict[str, Any]] = []
+    repo_model_used = 0
+    while len(selected) < limit:
+        added_any = False
+        for k in bucket_order:
+            if not buckets.get(k) or len(selected) >= limit:
+                continue
+            if k in ("repo", "model") and repo_model_used >= max_repo_model:
+                continue
+            selected.append(buckets[k].pop(0))
+            if k in ("repo", "model"):
+                repo_model_used += 1
+            added_any = True
+        if not added_any:
+            break
+    return selected
+
+
+def select_diverse_top_items(
+    candidates: list[dict[str, Any]],
+    *,
+    max_items: int = 7,
+    per_category_cap: int = 3,
+    repo_model_cap: int = 2,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Select top items ranked by Impact Score with category/repo caps & >=1 lab item when available."""
+    ranked = sorted(
+        candidates,
+        key=lambda a: (int(a.get("impact_score", 0)), int(a.get("relevance_score", 0))),
+        reverse=True,
+    )
+    selected: list[dict[str, Any]] = []
+    selected_ids: set[str] = set()
+    cat_counts: dict[str, int] = {}
+    repo_model_count = 0
+
+    def _aid(a: dict[str, Any]) -> str:
+        return str(a.get("id") or a.get("article_id") or a.get("url") or "")
+
+    def _try_add(art: dict[str, Any]) -> bool:
+        nonlocal repo_model_count
+        aid = _aid(art)
+        if aid in selected_ids:
+            return False
+        cat = str(art.get("category") or "Models & Tools")
+        if cat_counts.get(cat, 0) >= per_category_cap:
+            return False
+        stype = classify_source_type(str(art.get("source", "")), str(art.get("url", "")))
+        if stype in ("repo", "model") and repo_model_count >= repo_model_cap:
+            return False
+        selected.append(art)
+        selected_ids.add(aid)
+        cat_counts[cat] = cat_counts.get(cat, 0) + 1
+        if stype in ("repo", "model"):
+            repo_model_count += 1
+        return True
+
+    # Guarantee at least 1 lab/official-blog item when available.
+    for art in ranked:
+        if classify_source_type(str(art.get("source", "")), str(art.get("url", ""))) == "lab":
+            _try_add(art)
+            break
+
+    for art in ranked:
+        if len(selected) >= max_items:
+            break
+        _try_add(art)
+
+    backups = [a for a in ranked if _aid(a) not in selected_ids]
+    return selected, backups
 
 
 def run_daily_pipeline(
@@ -114,6 +205,9 @@ def run_daily_pipeline(
     issue_date: str | None = None,
     client: LLMClient | None = None,
     persist: bool = False,
+    stories_considered: int | None = None,
+    per_source_counts: dict[str, int] | None = None,
+    backup_pool: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Execute batched write -> lenses -> edit -> eval/heal -> render -> persist -> optional send."""
     settings = client.settings if client is not None else get_settings()
@@ -187,16 +281,25 @@ def run_daily_pipeline(
         "items": drafted,
     }
 
-    # 4. Eval + auto-heal using the real `reviser` role
+    # 4. Eval + auto-heal using the real `reviser` role and remaining candidates as backup_pool
     outcome = heal_issue(
         issue,
         judge_fn=lambda batch: judge_items_batch(batch, client=llm, use_judge_2=bool(settings.groq_api_key)),
         revise_fn=lambda it, reason: _revise_with_reviser(it, reason, llm),
+        backup_pool=backup_pool,
         min_items=settings.min_items,
         max_iterations=settings.heal_max_iterations,
     )
     issue["items"] = outcome.kept_items
     issue["dropped_count"] = len(outcome.dropped_items)
+
+    promises_list = list(issue.get("promises") or [])
+    if persist and settings.database_url and not promises_list:
+        try:
+            promises_list = fetch_recent_promises(limit=4)
+        except Exception:
+            promises_list = []
+    issue["promises"] = promises_list
 
     # 5. Render variants + scorecard
     variants = build_all_persona_variants(issue)
@@ -209,19 +312,51 @@ def run_daily_pipeline(
 
     models_map = router.active_model_map()
     prompts_map = get_active_versions(settings.prompts_dir)
+    considered_total = stories_considered if stories_considered is not None else len(items)
     card = build_scorecard_data(
         issue_date=date_str,
         product_name=settings.product_name,
-        stories_considered=len(items),
+        stories_considered=considered_total,
+        per_source_counts=per_source_counts,
         outcome=outcome,
         models=models_map,
         prompt_versions=prompts_map,
     )
+
+    def _build_repo_meta(it: dict[str, Any]) -> dict[str, Any] | None:
+        if isinstance(it.get("repo_meta"), dict):
+            return dict(it["repo_meta"])
+        for a in it.get("artifacts", []):
+            if a.get("kind") == "repo" and a.get("verified"):
+                parsed = parse_github_repo(str(a.get("url", "")))
+                if parsed:
+                    return {
+                        "full_name": f"{parsed[0]}/{parsed[1]}",
+                        "stars": a.get("github_stars"),
+                        "stars_delta_24h": a.get("stars_delta_24h"),
+                        "stars_delta_7d": a.get("stars_delta_7d"),
+                        "license": a.get("license"),
+                        "language": a.get("language"),
+                        "latest_release_tag": a.get("latest_release_tag"),
+                        "latest_release_at": str(a["latest_release_at"]) if a.get("latest_release_at") else None,
+                    }
+        return None
+
     write_issue_json(
         settings.site_dir,
         issue_date=date_str,
         issue_number=int(issue.get("issue_number", 1)),
+        subject=str(issue.get("subject", "")),
+        preheader=str(issue.get("preheader", "")),
         headline=str(issue.get("masthead_headline") or issue["subject"]),
+        intro=str(issue.get("intro", "")),
+        tldr=list(issue.get("tldr", [])),
+        read_one_title=str(issue.get("read_one_title", "")),
+        read_one_reason=str(issue.get("read_one_reason", "")),
+        glance_items=[g.model_dump() for g in editor_out.glance_items],
+        by_the_numbers=list(issue.get("stats", [])) if len(issue.get("stats", [])) == 3 else [],
+        quick_hits=list(issue.get("quick_hits", [])),
+        promises=promises_list,
         read_minutes=estimate_reading_minutes(issue),
         verified_count=sum(
             1
@@ -238,12 +373,27 @@ def run_daily_pipeline(
             {
                 "id": str(it.get("article_id", "")),
                 "title": str(it.get("title", "")),
+                "url": str(it.get("url", "")),
+                "source": str(it.get("source", "")),
                 "category": str(it.get("category", "Models & Tools")),
                 "signalScore": int(it.get("signal_score", 0)),
+                "impactScore": int(it.get("impact_score", 0)),
                 "signalLabel": str(it.get("signal_label", "Single-source / rumor")),
                 "blurb": str(it.get("blurb", "")),
+                "lenses": dict(it.get("lenses") or {}),
                 "lensEngineer": str((it.get("lenses") or {}).get("engineer", "")),
-                "receipts": [{"label": "Source", "url": str(u)} for u in it.get("receipt_urls", [])],
+                "receipts": [
+                    {"label": _receipt_label(str(u), i + 1), "url": str(u)}
+                    for i, u in enumerate(it.get("receipt_urls", []))
+                ],
+                "repoMeta": _build_repo_meta(it),
+                "artifacts": [
+                    {"kind": a.get("kind"), "url": a.get("url"), "verified": bool(a.get("verified"))}
+                    for a in it.get("artifacts", [])
+                    if a.get("verified")
+                ],
+                "tryIt": it.get("try_it"),
+                "updateSince": it.get("update_since"),
             }
             for it in outcome.kept_items
         ],
@@ -282,7 +432,7 @@ def run_daily_pipeline(
             intro=issue["intro"],
             html=rendered_variants["default"][1],
             text=rendered_variants["default"][2],
-            status="sent" if (outcome.status == "ready" and not dry_run and settings.send_enabled) else ("held" if outcome.status != "ready" else "draft"),
+            status="held" if outcome.status != "ready" else "draft",
             prompt_versions=prompts_map,
             models=models_map,
             overall_score=outcome.overall_score,
@@ -298,18 +448,30 @@ def run_daily_pipeline(
     send_results: list[dict[str, str]] = []
     if outcome.status == "ready" and subscribers and not dry_run and settings.send_enabled:
         already_sent = fetch_already_sent_ids(newsletter_id) if newsletter_id else set()
+        suppressed = fetch_suppressed_emails() if (persist and settings.database_url) else set()
         send_results = send_to_subscribers(
             sender=SMTPSender(settings),
             subscribers=subscribers,
             render_for_persona=rendered_variants,
             from_email=f"{settings.product_name} <{settings.from_email}>",
             already_sent_ids=already_sent,
+            suppressed_emails=suppressed,
             daily_limit=settings.daily_send_limit,
             send_enabled=True,
             site_base_url=settings.site_base_url,
+            edge_unsubscribe_base_url=settings.edge_unsubscribe_base_url,
+            unsubscribe_mailto=settings.unsubscribe_mailto or settings.from_email,
+            manage_token_secret=settings.manage_token_secret,
+            issue_date=date_str,
         )
         if newsletter_id:
             record_send_log(newsletter_id, send_results)
+            sent_ok = sum(1 for r in send_results if r["status"] == "sent")
+            failed_n = sum(1 for r in send_results if r["status"] == "failed")
+            if sent_ok > 0:
+                update_newsletter_status(newsletter_id, "sent")
+            elif failed_n > 0:
+                update_newsletter_status(newsletter_id, "failed")
 
     usage = llm.tracker.summary()
     total_in = sum(v["input_tokens"] for v in usage["by_role"].values())
@@ -344,15 +506,26 @@ def run_daily_from_db(
     """Full real daily pipeline starting from recent Postgres articles."""
     settings = get_settings()
     signal_cfg = load_signal_config(settings.config_dir)
+    thresholds_cfg = load_thresholds_config(settings.config_dir)
+    pipe_cfg = thresholds_cfg.get("pipeline", {})
     primary_domains = list(signal_cfg.get("primary_domains", []))
+    per_source_cap = int(pipe_cfg.get("per_source_cap", 3))
+    per_category_cap = int(pipe_cfg.get("per_category_cap", 3))
+    repo_model_cap = int(pipe_cfg.get("repo_model_cap", 2))
     date_str = datetime.now(UTC).strftime("%Y-%m-%d")
     llm = client or LLMClient(settings=settings)
-    emb_client = embedder or build_google_embedder(settings, task_type="retrieval_document")
+    emb_client = embedder or build_google_embedder(settings, task_type="clustering")
     robots = RobotsChecker(settings.bot_user_agent)
 
-    articles = fetch_recent_articles(limit=limit)
+    total_in_window, per_source_counts = count_articles_in_window(lookback_hours=settings.lookback_hours)
+    articles = fetch_recent_articles(
+        limit=limit,
+        lookback_hours=settings.lookback_hours,
+        per_source_limit=max(per_source_cap, 4),
+        exclude_used=True,
+    )
     if not articles:
-        raise RuntimeError("No articles found in Postgres. Run `newsletter ingest` first.")
+        raise RuntimeError("No unused recent articles found in Postgres within lookback window. Run `newsletter ingest` first.")
 
     # 1. Full-text extract (respecting robots.txt) + prepare embedding inputs
     for art in articles:
@@ -367,68 +540,92 @@ def run_daily_from_db(
         article_embedding_text(str(a.get("title", "")), str(a.get("summary_raw", "")), str(a.get("content", "")))
         for a in articles
     ]
+    # Never store hash-fallback vectors in threads.centroid; skip clustering if embeddings fail.
+    embeddings_ok = True
+    vectors: list[list[float]] = []
     try:
         vectors = emb_client.embed_documents(emb_texts)
     except Exception as exc:
-        logger.warning("Embedding API failed (%s); falling back to hash embeddings.", exc)
-        vectors = [fallback_hash_embedding(t, settings.embedding_dimensions) for t in emb_texts]
+        embeddings_ok = False
+        logger.warning("Embedding API failed (%s); skipping thread clustering for this run (no hash vectors stored).", exc)
 
-    # 2. Cluster into threads via pgvector HNSW + running-mean centroid + novelty check
+    # 2. Cluster into threads via pgvector HNSW (dry_run rolls back ALL thread/signal writes!)
+    from newsletter.store.db import get_connection
     from newsletter.store.repositories import find_nearest_thread
 
     novel_candidates: list[dict[str, Any]] = []
-    for art, vec in zip(articles, vectors, strict=True):
-        aid = str(art["id"])
-        nearest = find_nearest_thread(vec, window_days=30)
-        if nearest and float(nearest["similarity"]) >= settings.thread_threshold:
-            tid = str(nearest["id"])
-            sim = float(nearest["similarity"])
-            if sim >= 0.96:
-                # Deterministic fast-path: near-identical duplicate costs 0 LLM calls.
-                what_changed = "Near-identical follow-up skipped deterministically."
-                is_novel = False
-            else:
-                prior_events = fetch_thread_events(tid)
-                nov = check_article_novelty(
-                    thread_title=str(nearest["title"]),
-                    prior_events=prior_events,
-                    article_title=str(art["title"]),
-                    article_source=str(art["source"]),
-                    article_date=date_str,
-                    article_text=str(art.get("content") or art.get("summary_raw") or ""),
-                    client=llm,
-                )
-                what_changed = nov.what_changed
-                is_novel = nov.is_novel
-            prev_centroid = parse_vec_literal(nearest.get("centroid_text"))
-            prev_count = int(nearest.get("member_count") or 1)
-            new_centroid = running_mean_vector(prev_centroid, prev_count, vec) if prev_centroid else vec
-            attach_article_to_thread(
-                thread_id=tid,
-                article_id=aid,
-                new_centroid=new_centroid,
-                new_member_count=prev_count + 1,
-                what_changed=what_changed,
-                is_novel=is_novel,
-            )
-            art["thread_id"] = tid
-            art["is_novel"] = is_novel
-            art["source_count"] = int(nearest.get("source_count") or 1) + 1
-            if is_novel:
-                novel_candidates.append(art)
-        else:
-            tid = create_thread_with_article(
-                article_id=aid,
-                title=str(art["title"]),
-                embedding=vec,
-                source=str(art["source"]),
-            )
-            art["thread_id"] = tid
+    if not embeddings_ok:
+        novel_candidates = [art for art in articles if not art.get("thread_id")]
+        for art in novel_candidates:
             art["is_novel"] = True
             art["source_count"] = 1
-            novel_candidates.append(art)
+    else:
+        with get_connection(settings.database_url) as tx_conn:
+            try:
+                for art, vec in zip(articles, vectors, strict=True):
+                    if art.get("thread_id"):
+                        continue
+                    aid = str(art["id"])
+                    src_name = str(art["source"])
+                    nearest = find_nearest_thread(vec, window_days=30, conn=tx_conn)
+                    if nearest and float(nearest["similarity"]) >= settings.thread_threshold:
+                        tid = str(nearest["id"])
+                        sim = float(nearest["similarity"])
+                        if sim >= 0.96:
+                            what_changed = "Near-identical follow-up skipped deterministically."
+                            is_novel = False
+                        else:
+                            prior_events = fetch_thread_events(tid, conn=tx_conn)
+                            nov = check_article_novelty(
+                                thread_title=str(nearest["title"]),
+                                prior_events=prior_events,
+                                article_title=str(art["title"]),
+                                article_source=src_name,
+                                article_date=date_str,
+                                article_text=str(art.get("content") or art.get("summary_raw") or ""),
+                                client=llm,
+                            )
+                            what_changed = nov.what_changed
+                            is_novel = nov.is_novel
+                        prev_centroid = parse_vec_literal(nearest.get("centroid_text"))
+                        prev_count = int(nearest.get("member_count") or 1)
+                        new_centroid = running_mean_vector(prev_centroid, prev_count, vec) if prev_centroid else vec
+                        distinct_sources = attach_article_to_thread(
+                            thread_id=tid,
+                            article_id=aid,
+                            new_centroid=new_centroid,
+                            new_member_count=prev_count + 1,
+                            what_changed=what_changed,
+                            is_novel=is_novel,
+                            source=src_name,
+                            conn=tx_conn,
+                        )
+                        art["thread_id"] = tid
+                        art["is_novel"] = is_novel
+                        art["source_count"] = distinct_sources
+                        if is_novel:
+                            novel_candidates.append(art)
+                    else:
+                        tid = create_thread_with_article(
+                            article_id=aid,
+                            title=str(art["title"]),
+                            embedding=vec,
+                            source=src_name,
+                            conn=tx_conn,
+                        )
+                        art["thread_id"] = tid
+                        art["is_novel"] = True
+                        art["source_count"] = 1
+                        novel_candidates.append(art)
+                if dry_run:
+                    tx_conn.rollback()
+                else:
+                    tx_conn.commit()
+            except Exception:
+                tx_conn.rollback()
+                raise
 
-    # 3. Deterministic pre-filter (0 LLM calls) -> 1 single compact ranking call
+    # 3. Balanced deterministic pre-filter (0 LLM calls) -> 1 compact ranking call -> split Impact/Signal
     novel_candidates = pre_filter_candidates(novel_candidates, primary_domains, limit=20)
     ranked_map: dict[str, tuple[int, str]] = {}
     if novel_candidates:
@@ -437,19 +634,39 @@ def run_daily_from_db(
             ranked_map[r.article_id] = (r.relevance_score, r.category)
 
     for art in novel_candidates:
-        score, cat = ranked_map.get(str(art["id"]), (5, "Models & Tools"))
+        aid = str(art["id"])
+        score, cat = ranked_map.get(aid, (5, "Models & Tools"))
         art["relevance_score"] = score
         art["category"] = cat
+        arts = fetch_artifacts_for_article(aid)
+        art["artifacts"] = arts
+        max_star_delta = max(
+            (int(a.get("stars_delta_7d") or a.get("stars_delta_24h") or 0) for a in arts),
+            default=0,
+        )
+        max_hf_likes = max((int(a.get("hf_likes") or 0) for a in arts), default=0)
+        art["impact_score"] = compute_impact_score(
+            source=str(art.get("source", "")),
+            url=str(art.get("url", "")),
+            distinct_sources=int(art.get("source_count", 1)),
+            stars_delta=max_star_delta,
+            hf_likes=max_hf_likes,
+            published_at=art.get("published_at"),
+            lookback_hours=settings.lookback_hours,
+            signal_cfg=signal_cfg,
+        )
 
-    top_items = sorted(novel_candidates, key=lambda a: int(a.get("relevance_score", 0)), reverse=True)[: settings.max_items]
+    top_items, backup_candidates = select_diverse_top_items(
+        novel_candidates,
+        max_items=settings.max_items,
+        per_category_cap=per_category_cap,
+        repo_model_cap=repo_model_cap,
+    )
 
     # 4. Batched claim/evidence extraction (1 call for ALL top items instead of 7-10!)
-    artifacts_by_id: dict[str, list[dict[str, Any]]] = {}
-    for art in top_items:
-        aid = str(art["id"])
-        arts = fetch_artifacts_for_article(aid)
-        artifacts_by_id[aid] = arts
-        art["artifacts"] = arts
+    artifacts_by_id: dict[str, list[dict[str, Any]]] = {
+        str(art["id"]): list(art.get("artifacts", [])) for art in top_items
+    }
 
     ev_map: dict[str, Any] = {}
     if top_items:
@@ -459,7 +676,7 @@ def run_daily_from_db(
     enriched_items: list[dict[str, Any]] = []
     for art in top_items:
         aid = str(art["id"])
-        tid = str(art["thread_id"])
+        tid = str(art.get("thread_id") or "")
         artifacts = artifacts_by_id[aid]
         ev = ev_map.get(aid)
         has_primary = is_primary_source(str(art["url"]), primary_domains) or any(
@@ -475,16 +692,17 @@ def run_daily_from_db(
             rationale=str(ev.rationale) if ev else "",
             signal_cfg=signal_cfg,
         )
-        save_signal_and_claims(
-            thread_id=tid,
-            article_id=aid,
-            run_date=date_str,
-            score=sig.score,
-            label=sig.label,
-            components=sig.components,
-            rationale=sig.rationale,
-            claims=[c.model_dump() for c in ev.claims] if ev else [],
-        )
+        if not dry_run and art.get("thread_id"):
+            save_signal_and_claims(
+                thread_id=tid,
+                article_id=aid,
+                run_date=date_str,
+                score=sig.score,
+                label=sig.label,
+                components=sig.components,
+                rationale=sig.rationale,
+                claims=[c.model_dump() for c in ev.claims] if ev else [],
+            )
         art["signal_score"] = sig.score
         art["signal_label"] = sig.label
         art["receipt_urls"] = [str(a["url"]) for a in artifacts if a.get("verified")]
@@ -499,4 +717,7 @@ def run_daily_from_db(
         issue_date=date_str,
         client=llm,
         persist=True,
+        stories_considered=total_in_window or len(articles),
+        per_source_counts=per_source_counts,
+        backup_pool=backup_candidates,
     )

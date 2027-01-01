@@ -19,7 +19,7 @@ from newsletter.config import (
 )
 from newsletter.deliver.variants import build_persona_variant
 from newsletter.enrich.artifacts import enrich_article_artifacts
-from newsletter.enrich.github import fetch_trending_ai_repos
+from newsletter.enrich.github import fetch_recent_repo_releases, fetch_trending_ai_repos
 from newsletter.enrich.huggingface import fetch_trending_models
 from newsletter.ingest.arxiv import fetch_arxiv_categories
 from newsletter.ingest.hackernews import fetch_hackernews
@@ -31,6 +31,7 @@ from newsletter.render.render import render_daily_issue
 from newsletter.store.db import get_connection, run_migrations
 from newsletter.store.repositories import (
     fetch_recent_articles,
+    record_github_star_snapshot,
     upsert_articles,
     upsert_artifact,
     upsert_source_health,
@@ -155,13 +156,34 @@ def ingest(dry_run: bool = typer.Option(False, "--dry-run", help="Fetch without 
 
     gh_cfg = sources_cfg.get("github_trending", {})
     if gh_cfg.get("enabled", False):
+        notable = list(gh_cfg.get("notable_repos", []))
+        if notable:
+            try:
+                rel_items = fetch_recent_repo_releases(
+                    notable,
+                    lookback_hours=max(settings.lookback_hours, 72),
+                    user_agent=settings.bot_user_agent,
+                    token=settings.github_token,
+                )
+                for item in rel_items:
+                    collected.setdefault(item.url_hash, item)
+                console.print(f"[green]OK[/green] GitHub Releases: {len(rel_items)} items")
+            except Exception as exc:
+                console.print(f"[red]FAIL[/red] GitHub Releases: {exc}")
         try:
+            snap_fn = (
+                (lambda repo_name, stars: record_github_star_snapshot(repo_name, stars))
+                if (not dry_run and settings.database_url)
+                else None
+            )
             items = fetch_trending_ai_repos(
                 list(gh_cfg.get("topics", [])),
                 min_stars=int(gh_cfg.get("min_stars", 100)),
+                min_star_delta=int(gh_cfg.get("min_star_delta", 5)),
                 limit=int(gh_cfg.get("limit", 15)),
                 user_agent=settings.bot_user_agent,
                 token=settings.github_token,
+                snapshot_delta_fn=snap_fn,
             )
             for item in items:
                 collected.setdefault(item.url_hash, item)
@@ -196,6 +218,14 @@ def enrich(limit: int = typer.Option(30, "--limit", help="Max recent articles to
             github_token=settings.github_token,
         )
         for art in artifacts:
+            d24: int | None = None
+            d7: int | None = None
+            if art.kind == "repo" and art.github_stars is not None and settings.database_url:
+                from newsletter.enrich.primary_sources import parse_github_repo
+
+                parsed = parse_github_repo(art.url)
+                if parsed:
+                    d24, d7 = record_github_star_snapshot(f"{parsed[0]}/{parsed[1]}", art.github_stars)
             upsert_artifact(
                 article_id=str(row["id"]),
                 thread_id=str(row["thread_id"]) if row.get("thread_id") else None,
@@ -205,6 +235,12 @@ def enrich(limit: int = typer.Option(30, "--limit", help="Max recent articles to
                 github_stars=art.github_stars,
                 hf_downloads=art.hf_downloads,
                 hf_likes=art.hf_likes,
+                license_spdx=art.license_spdx,
+                language=art.language,
+                latest_release_tag=art.latest_release_tag,
+                latest_release_at=art.latest_release_at,
+                stars_delta_24h=d24,
+                stars_delta_7d=d7,
             )
             enriched_count += 1
 
@@ -446,7 +482,11 @@ def eval_calibrate(
         judge = [float(r["judge_faithfulness"]) for r in rows]
 
     rep = compute_calibration(human, judge)
-    status = "[green]TRUSTED[/green]" if rep.trusted else "[red]UNTRUSTED (< 80% within-1)[/red]"
+    status = (
+        "[green]TRUSTED[/green]"
+        if rep.trusted
+        else "[red]UNTRUSTED (requires >=40 items, within-1>=80%, kappa>=0.40)[/red]"
+    )
     console.print(
         f"Calibration ({rep.count} items, live={live}): exact={rep.exact_match:.2%}, "
         f"within_1={rep.within_1:.2%}, spearman={rep.spearman:.3f}, "
@@ -454,6 +494,123 @@ def eval_calibrate(
     )
     if not rep.trusted:
         raise typer.Exit(code=1)
+
+
+@eval_app.command("export-for-labeling")
+def eval_export_for_labeling(
+    last: int = typer.Option(50, "--last", help="Number of recent published items to export."),
+    out: str = typer.Option("out/labeling.csv", "--out", help="Destination CSV path."),
+) -> None:
+    """Export real blurbs + source text from Postgres as CSV for human scoring."""
+    import csv
+    from pathlib import Path
+
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT ni.article_id::text, a.title, a.source, a.url, ni.blurb,
+                   COALESCE(NULLIF(a.content, ''), a.summary_raw, '') AS source_text,
+                   COALESCE(t.signal_score, 0) AS signal_score,
+                   COALESCE(t.signal_label, '') AS signal_label
+            FROM newsletter_items ni
+            LEFT JOIN articles a ON a.id = ni.article_id
+            LEFT JOIN threads t ON t.id = ni.thread_id
+            ORDER BY ni.id DESC
+            LIMIT %s
+            """,
+            (last,),
+        )
+        rows = list(cur.fetchall())
+
+    dest = Path(out)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fieldnames = [
+        "article_id",
+        "title",
+        "source",
+        "url",
+        "blurb",
+        "source_text",
+        "signal_score",
+        "signal_label",
+        "human_faithfulness",
+        "human_signal_honesty",
+        "human_newsworthiness",
+        "judge_faithfulness",
+        "notes",
+    ]
+    with dest.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fieldnames)
+        writer.writeheader()
+        for r in rows:
+            writer.writerow(
+                {
+                    "article_id": r["article_id"] or "",
+                    "title": r["title"] or "",
+                    "source": r["source"] or "",
+                    "url": r["url"] or "",
+                    "blurb": r["blurb"] or "",
+                    "source_text": str(r["source_text"] or "")[:2500],
+                    "signal_score": r["signal_score"],
+                    "signal_label": r["signal_label"] or "",
+                    "human_faithfulness": "",
+                    "human_signal_honesty": "",
+                    "human_newsworthiness": "",
+                    "judge_faithfulness": "",
+                    "notes": "",
+                }
+            )
+    console.print(f"[green]Exported {len(rows)} real items for labeling:[/green] {dest}")
+
+
+@eval_app.command("import-labels")
+def eval_import_labels(
+    csv_path: str = typer.Argument(..., help="Completed CSV with human_faithfulness scores (1-5)."),
+    dest: str = typer.Option("evals/datasets/human_labels.jsonl", "--dest"),
+) -> None:
+    """Import completed human-label CSV rows into `evals/datasets/human_labels.jsonl`."""
+    import csv
+    import json
+    from pathlib import Path
+
+    src = Path(csv_path)
+    if not src.exists():
+        console.print(f"[red]CSV not found:[/red] {src}")
+        raise typer.Exit(code=1)
+
+    imported: list[dict[str, object]] = []
+    with src.open("r", encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            hf = (row.get("human_faithfulness") or "").strip()
+            if not hf:
+                continue
+            item: dict[str, object] = {
+                "article_id": (row.get("article_id") or "").strip(),
+                "title": (row.get("title") or "").strip(),
+                "blurb": (row.get("blurb") or "").strip(),
+                "source_text": (row.get("source_text") or "").strip(),
+                "signal_score": int(row["signal_score"]) if (row.get("signal_score") or "").isdigit() else 0,
+                "signal_label": (row.get("signal_label") or "").strip(),
+                "human_faithfulness": float(hf),
+                "judge_faithfulness": float(row["judge_faithfulness"]) if (row.get("judge_faithfulness") or "").strip() else float(hf),
+                "notes": (row.get("notes") or "").strip(),
+            }
+            if (row.get("human_signal_honesty") or "").strip():
+                item["human_signal_honesty"] = float(row["human_signal_honesty"])
+            if (row.get("human_newsworthiness") or "").strip():
+                item["human_newsworthiness"] = float(row["human_newsworthiness"])
+            imported.append(item)
+
+    if not imported:
+        console.print("[red]No scored rows found (fill human_faithfulness 1-5).[/red]")
+        raise typer.Exit(code=1)
+
+    out_path = Path(dest)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with out_path.open("w", encoding="utf-8") as fh:
+        for rec in imported:
+            fh.write(json.dumps(rec) + "\n")
+    console.print(f"[green]Imported {len(imported)} real labeled items into[/green] {out_path}")
 
 
 @eval_app.command("run")
@@ -613,6 +770,63 @@ def subscribers_remove(email: str) -> None:
         cur.execute("UPDATE subscribers SET status = 'unsubscribed' WHERE email = %s", (email,))
         conn.commit()
     console.print(f"[yellow]Unsubscribed:[/yellow] {email}")
+
+
+@app.command("render-issue")
+def render_issue_cmd(
+    date: str = typer.Option(..., "--date", help="Issue date YYYY-MM-DD in site/src/content/issues/."),
+    persona: str = typer.Option("engineer", "--persona", help="Reader role lens."),
+    asset_base_url: str = typer.Option("", "--asset-base-url", help="Override public site/asset base URL."),
+    send_preview: bool = typer.Option(False, "--send-preview", help="Send ONE preview email to OWNER_EMAIL only."),
+) -> None:
+    """Re-render a stored issue JSON to out/issue-<date>.html + .txt with ZERO LLM calls."""
+    from newsletter.deliver.base import EmailPayload
+    from newsletter.deliver.smtp_sender import SMTPSender
+    from newsletter.render.site import load_issue_for_render
+
+    settings = get_settings()
+    personas_cfg = load_personas_config(settings.config_dir).get("personas", {})
+    persona_label = str(personas_cfg.get(persona, {}).get("label", persona.title()))
+    raw_issue = load_issue_for_render(settings.site_dir, date)
+    variant = build_persona_variant(raw_issue, persona, persona_label=persona_label)
+    base_url = asset_base_url.strip() or settings.site_base_url
+    html_out, txt_out = render_daily_issue(variant, inline_css=True, asset_base_url=base_url)
+
+    settings.out_dir.mkdir(parents=True, exist_ok=True)
+    html_path = settings.out_dir / f"issue-{date}.html"
+    txt_path = settings.out_dir / f"issue-{date}.txt"
+    html_path.write_text(html_out, encoding="utf-8")
+    txt_path.write_text(txt_out, encoding="utf-8")
+    console.print(f"[green]Rendered from stored JSON (0 LLM calls):[/green] {html_path} ({len(html_out.encode('utf-8'))} bytes)")
+    console.print(f"[green]Plain-text alt:[/green] {txt_path}")
+
+    if send_preview:
+        if not settings.owner_email or not settings.smtp_user or not settings.smtp_password:
+            console.print("[red]OWNER_EMAIL, SMTP_USER, and SMTP_PASSWORD must be set for --send-preview.[/red]")
+            raise typer.Exit(code=1)
+        base = settings.site_base_url.rstrip("/")
+        # Replace placeholders with non-subscriber preview URLs (owner preview only).
+        preview_html = (
+            html_out.replace("{{MANAGE_URL}}", f"{base}/preferences/")
+            .replace("{{UNSUB_URL}}", f"{base}/unsubscribe/")
+            .replace("{{FEEDBACK_URL}}", f"{base}/feedback/?issue={date}")
+        )
+        preview_txt = (
+            txt_out.replace("{{MANAGE_URL}}", f"{base}/preferences/")
+            .replace("{{UNSUB_URL}}", f"{base}/unsubscribe/")
+            .replace("{{FEEDBACK_URL}}", f"{base}/feedback/?issue={date}")
+        )
+        with SMTPSender(settings, throttle_seconds=0.0) as sender:
+            sender.send(
+                EmailPayload(
+                    to_email=settings.owner_email,
+                    subject=f"[Preview] {variant['subject']}",
+                    html_body=preview_html,
+                    text_body=preview_txt,
+                    from_email=f"{settings.product_name} <{settings.from_email or settings.smtp_user}>",
+                )
+            )
+        console.print(f"[green]Preview email sent ONLY to OWNER_EMAIL:[/green] {settings.owner_email}")
 
 
 @app.command("run-daily")

@@ -13,7 +13,7 @@ from newsletter.llm.schemas import JudgeBatchOutput, JudgeItemScore
 
 
 def merge_judge_scores(primary: JudgeItemScore, secondary: JudgeItemScore) -> JudgeItemScore:
-    """Combine primary and secondary judge scores: faithfulness=min, style=mean."""
+    """Combine primary and secondary judge scores: faithfulness/signal/newsworthiness=min, style=mean."""
     tags = sorted(set(primary.failure_tags) | set(secondary.failure_tags))
     return JudgeItemScore(
         article_id=primary.article_id,
@@ -22,6 +22,8 @@ def merge_judge_scores(primary: JudgeItemScore, secondary: JudgeItemScore) -> Ju
         faithfulness=min(primary.faithfulness, secondary.faithfulness),
         signal_honesty_reasoning=f"[J1] {primary.signal_honesty_reasoning} | [J2] {secondary.signal_honesty_reasoning}",
         signal_honesty=min(primary.signal_honesty, secondary.signal_honesty),
+        newsworthiness_reasoning=f"[J1] {primary.newsworthiness_reasoning} | [J2] {secondary.newsworthiness_reasoning}".strip(" |"),
+        newsworthiness=min(primary.newsworthiness, secondary.newsworthiness),
         relevance=round((primary.relevance + secondary.relevance) / 2),
         clarity=round((primary.clarity + secondary.clarity) / 2),
         insight=round((primary.insight + secondary.insight) / 2),
@@ -37,6 +39,7 @@ def item_passed_judge(score: JudgeItemScore, thresholds: EvalThresholds | None =
     return (
         score.faithfulness >= th.faithfulness_min
         and score.signal_honesty >= th.signal_honesty_min
+        and score.newsworthiness >= th.newsworthiness_min
         and score.relevance >= th.default_metric_min
         and score.clarity >= th.default_metric_min
         and score.insight >= th.default_metric_min
@@ -46,10 +49,11 @@ def item_passed_judge(score: JudgeItemScore, thresholds: EvalThresholds | None =
 
 
 def overall_item_mean(score: JudgeItemScore) -> float:
-    """Mean of all 7 item-level rubric metrics."""
+    """Mean of all 8 item-level rubric metrics including newsworthiness."""
     vals = [
         score.faithfulness,
         score.signal_honesty,
+        score.newsworthiness,
         score.relevance,
         score.clarity,
         score.insight,

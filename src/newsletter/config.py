@@ -77,7 +77,7 @@ class Settings(BaseSettings):
     heal_max_iterations: int = 2
     eval_regression_tolerance: float = 0.1
 
-    # Email delivery
+    # Email delivery & signed subscriber tokens (never hardcoded)
     send_enabled: bool = False
     daily_send_limit: int = 100
     smtp_host: str = "smtp.gmail.com"
@@ -86,6 +86,9 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     from_email: str = ""
     owner_email: str = ""
+    manage_token_secret: str = ""
+    edge_unsubscribe_base_url: str = ""
+    unsubscribe_mailto: str = ""
 
 
 def load_yaml(path: Path) -> dict[str, Any]:

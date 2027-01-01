@@ -184,6 +184,16 @@ def check_item_gate1(
             article_id=article_id,
         )
     )
+    title_raw = str(item.get("title", "")).strip()
+    bad_repo_title = bool(re.match(r"^github:\s*[^/\s]+/[^/\s]+$", title_raw, re.IGNORECASE))
+    results.append(
+        CheckResult(
+            check_name="news_headline",
+            passed=(not bad_repo_title),
+            reason="" if not bad_repo_title else f"Headline must be news-style, not '{title_raw}'.",
+            article_id=article_id,
+        )
+    )
     return results
 
 

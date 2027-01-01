@@ -14,6 +14,7 @@ def build_vectorstore(
     *,
     embedder: Embedder | None = None,
     settings: Settings | None = None,
+    task_type: str = "retrieval_document",
 ) -> Any:
     """Return a LangChain PGVector instance pointing at the configured Supabase Session Pooler."""
     from langchain_postgres import PGVector
@@ -27,7 +28,7 @@ def build_vectorstore(
         conn_url = conn_url.replace("postgresql://", "postgresql+psycopg://", 1)
 
     return PGVector(
-        embeddings=embedder or build_google_embedder(cfg),
+        embeddings=embedder or build_google_embedder(cfg, task_type=task_type),
         collection_name=COLLECTION_NAME,
         connection=conn_url,
         use_jsonb=True,
