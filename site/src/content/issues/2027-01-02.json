@@ -1,0 +1,343 @@
+{
+  "slug": "2027-01-02",
+  "number": "001",
+  "date": "2027-01-02",
+  "subject": "New AI-free audio tools and 2027 data privacy updates",
+  "preheader": "New 18 KiB audio tools emerge as data privacy incidents impact major AI service providers.",
+  "headline": "Prioritizing Transparency and Efficiency in AI Development",
+  "intro": "The industry is shifting toward transparent, low-overhead engineering as data privacy concerns mount. We filter the latest developments to separate sustainable technical progress from the noise of ongoing security incidents.",
+  "tldr": [
+    "A new 18 KiB voice activity detector offers a high-performance, non-neural alternative to opaque audio models.",
+    "Major security disclosures from Plaud and Anthropic underscore persistent risks in AI data handling and third-party integrations.",
+    "New 2027 state-level regulations now mandate stricter transparency for deepfakes and data center resource consumption."
+  ],
+  "readOneTitle": "Detecting speech without AI in just 18 KiB of C",
+  "readOneReason": "It demonstrates a rare, high-signal shift toward lightweight, inspectable software that avoids the complexity of neural networks.",
+  "glanceItems": [
+    {
+      "article_id": "b0342cae-6955-4a5e-852b-e75c6bb4c9e6",
+      "headline": "Detecting speech without AI in just 18 KiB of C"
+    },
+    {
+      "article_id": "5cfe1c8b-2264-4a06-ac50-0a6293baba2c",
+      "headline": "Plaud confirms security incident involving user recordings"
+    },
+    {
+      "article_id": "5ed321d0-c1ab-407c-8baa-e09b7d30acc9",
+      "headline": "Anthropic shared user data with third party for two years"
+    },
+    {
+      "article_id": "148446e0-556c-4ff8-8086-3ad10e8179dc",
+      "headline": "New tech laws take effect across U.S. states"
+    }
+  ],
+  "byTheNumbers": [
+    {
+      "value": "18 KiB",
+      "label": "Size of new VAD library"
+    },
+    {
+      "value": "17.1x",
+      "label": "Size reduction vs existing libraries"
+    },
+    {
+      "value": "2 years",
+      "label": "Duration of Anthropic data sharing"
+    }
+  ],
+  "quickHits": [],
+  "promises": [],
+  "readMinutes": 2,
+  "verifiedCount": 1,
+  "selfReportedCount": 0,
+  "rumorCount": 5,
+  "droppedCount": 4,
+  "stories": [
+    {
+      "id": "b0342cae-6955-4a5e-852b-e75c6bb4c9e6",
+      "title": "Detecting speech without AI in just 18 KiB of C",
+      "url": "https://arxiv.org/abs/2612.49265",
+      "source": "Hacker News",
+      "category": "Models & Tools",
+      "signalScore": 70,
+      "impactScore": 48,
+      "signalLabel": "Research result",
+      "blurb": "Researchers have released code-vad, a pure-code streaming voice activity detector that operates without neural networks or external runtimes. By utilizing a 13-class regularized QDA scorer, the library achieves competitive accuracy while remaining 17.1x smaller than existing core libraries. This approach offers practitioners a highly inspectable, low-overhead alternative to opaque neural models for streaming audio applications.",
+      "lenses": {
+        "engineer": "Integrate code-vad for a pure C voice detector requiring just 18 KiB without neural runtimes.",
+        "researcher": "Examine the 13-class regularized QDA scorer methodology as a transparent alternative to neural models.",
+        "product": "Offer customers an inspectable, low-overhead voice detector that drastically reduces runtime resource footprints.",
+        "leader": "Eliminate heavy neural dependency and runtime costs using a compact, inspectable C library.",
+        "student": "Learn how statistical classifiers like QDA solve real-world audio tasks without deep learning."
+      },
+      "lensEngineer": "Integrate code-vad for a pure C voice detector requiring just 18 KiB without neural runtimes.",
+      "receipts": [
+        {
+          "label": "arXiv",
+          "url": "https://arxiv.org/abs/2612.49265"
+        }
+      ],
+      "repoMeta": null,
+      "artifacts": [
+        {
+          "kind": "paper",
+          "url": "https://arxiv.org/abs/2612.49265",
+          "verified": true
+        }
+      ],
+      "tryIt": null,
+      "updateSince": null
+    },
+    {
+      "id": "63695bb6-c427-42f2-953e-8051e3565e11",
+      "title": "2026 in LLMs: The year of tools in a loop",
+      "url": "https://simonwillison.net/2027/Jan/1/2026-in-llms",
+      "source": "Hacker News",
+      "category": "Big Stories",
+      "signalScore": 4,
+      "impactScore": 44,
+      "signalLabel": "Single-source / rumor",
+      "blurb": "The past year marked a shift toward agentic workflows where LLMs execute tools in iterative loops to achieve specific goals. This capability has become the primary differentiator for modern models, enabling complex tasks that were previously prone to error. For practitioners, this evolution highlights the transition of LLMs from simple text generators to functional software agents capable of driving development and research processes.",
+      "lenses": {
+        "engineer": "Build systems supporting iterative tool-execution loops rather than single-turn text generation APIs.",
+        "researcher": "Analyze how multi-step tool execution loops improve complex task success rates over static benchmarks.",
+        "product": "Position your software as an active agent driving development processes through iterative tool use.",
+        "leader": "Capitalize on agentic workflows where models execute tools iteratively to differentiate your offerings.",
+        "student": "Understand how LLMs are shifting from text generators into functional software agents using tool loops."
+      },
+      "lensEngineer": "Build systems supporting iterative tool-execution loops rather than single-turn text generation APIs.",
+      "receipts": [],
+      "repoMeta": null,
+      "artifacts": [],
+      "tryIt": null,
+      "updateSince": null
+    },
+    {
+      "id": "5cfe1c8b-2264-4a06-ac50-0a6293baba2c",
+      "title": "Plaud says a hacker may have accessed your private recordings and conversations",
+      "url": "https://theverge.com/tech/1064085/plaud-data-breach-december-2026-ai-recorder",
+      "source": "The Verge AI",
+      "category": "Policy & Safety",
+      "signalScore": 10,
+      "impactScore": 44,
+      "signalLabel": "Single-source / rumor",
+      "blurb": "Plaud, a provider of AI-powered voice recording hardware, has confirmed a security incident involving unauthorized access to customer data. The breach exposed recordings, transcriptions, and AI summaries for a subset of users. The company is currently working to identify affected files and has notified law enforcement, while offering impacted customers extended service as a remediation measure.",
+      "lenses": {
+        "engineer": "Audit audio recording storage and API permissions following Plaud's customer data access incident.",
+        "researcher": "Study the privacy vulnerabilities inherent in cloud-stored audio transcriptions and AI summaries.",
+        "product": "Address user trust immediately after data breaches by transparently offering remediation measures.",
+        "leader": "Manage severe compliance and security fallout from unauthorized access to customer voice recordings.",
+        "student": "Recognize the critical importance of robust data security when handling private user voice recordings."
+      },
+      "lensEngineer": "Audit audio recording storage and API permissions following Plaud's customer data access incident.",
+      "receipts": [],
+      "repoMeta": null,
+      "artifacts": [],
+      "tryIt": null,
+      "updateSince": null
+    },
+    {
+      "id": "5ed321d0-c1ab-407c-8baa-e09b7d30acc9",
+      "title": "Anthropic says it \u2018unintentionally\u2019 sent chat and location data to a third party",
+      "url": "https://theverge.com/ai-artificial-intelligence/1063985/anthropic-claude-chat-location-data-sift",
+      "source": "The Verge AI",
+      "category": "Policy & Safety",
+      "signalScore": 10,
+      "impactScore": 43,
+      "signalLabel": "Single-source / rumor",
+      "blurb": "Anthropic disclosed that it unintentionally shared Claude chat titles and user location data with the fraud prevention platform Sift for over two years. The data sharing affected users across web and desktop applications between June 2024 and December 2026. The company is now coordinating with Sift to ensure the deletion of the shared information.",
+      "lenses": {
+        "engineer": "Review third-party SDK integrations and data-sharing pipelines to prevent unintended telemetry leaks.",
+        "researcher": "Note how hidden data pipelines to third parties like Sift can persist unnoticed for years.",
+        "product": "Assess the reputational impact of unintentional data sharing on customer trust and retention.",
+        "leader": "Ensure strict vendor governance to prevent unauthorized data sharing of user chats and locations.",
+        "student": "Learn why checking third-party integrations is vital for maintaining user privacy and trust."
+      },
+      "lensEngineer": "Review third-party SDK integrations and data-sharing pipelines to prevent unintended telemetry leaks.",
+      "receipts": [],
+      "repoMeta": null,
+      "artifacts": [],
+      "tryIt": null,
+      "updateSince": null
+    },
+    {
+      "id": "13bdb64c-dcb2-4584-8712-dd10fea31ac8",
+      "title": "How to regain control of your feed if you\u2019re sticking with social media",
+      "url": "https://techcrunch.com/2027/01/01/social-medias-next-evolution-user-controlled-algorithms",
+      "source": "TechCrunch AI",
+      "category": "Big Stories",
+      "signalScore": 10,
+      "impactScore": 43,
+      "signalLabel": "Single-source / rumor",
+      "blurb": "Social media platforms are increasingly integrating AI tools that allow users to customize their recommendation algorithms. Features like Threads' \"Your Algo\" and \"Dear Algo\" enable users to influence feed content through direct input rather than relying solely on opaque platform defaults. This shift reflects a broader trend toward treating social feeds as personalized streaming services.",
+      "lenses": {
+        "engineer": "Implement APIs that allow users to directly customize and influence feed recommendation algorithms.",
+        "researcher": "Evaluate user-driven input methods like Dear Algo for modifying recommendation algorithm outputs.",
+        "product": "Adopt customizable recommendation features to meet user demand for personalized streaming-like feeds.",
+        "leader": "Adapt platform strategy to consumer demands for transparency and control over algorithmic feeds.",
+        "student": "Explore how platforms are giving users direct input to control opaque recommendation algorithms."
+      },
+      "lensEngineer": "Implement APIs that allow users to directly customize and influence feed recommendation algorithms.",
+      "receipts": [],
+      "repoMeta": null,
+      "artifacts": [],
+      "tryIt": null,
+      "updateSince": null
+    },
+    {
+      "id": "148446e0-556c-4ff8-8086-3ad10e8179dc",
+      "title": "Meet the new tech laws of 2027",
+      "url": "https://theverge.com/policy/1062472/state-tech-ai-laws-2027",
+      "source": "The Verge AI",
+      "category": "Policy & Safety",
+      "signalScore": 10,
+      "impactScore": 41,
+      "signalLabel": "Single-source / rumor",
+      "blurb": "New legislation effective January 2027 introduces stricter regulations for AI and social media across several U.S. states. Key mandates include requirements for deepfake disclosure, age-gating for social media, and increased transparency regarding the energy and water consumption of data centers. These laws establish new compliance frameworks for developers and platform operators working within these jurisdictions.",
+      "lenses": {
+        "engineer": "Implement age-gating and deepfake disclosure mechanisms to meet new state compliance mandates.",
+        "researcher": "Analyze the impact of new state regulations requiring data center energy and water transparency.",
+        "product": "Adjust feature sets for compliance with 2027 mandates regarding deepfake disclosures and age-gating.",
+        "leader": "Prepare governance structures for strict 2027 U.S. state laws covering AI, deepfakes, and data centers.",
+        "student": "Understand how emerging tech laws regulate deepfakes, age limits, and data center resource usage."
+      },
+      "lensEngineer": "Implement age-gating and deepfake disclosure mechanisms to meet new state compliance mandates.",
+      "receipts": [],
+      "repoMeta": null,
+      "artifacts": [],
+      "tryIt": null,
+      "updateSince": null
+    }
+  ],
+  "rejectedClaims": [
+    {
+      "source": "Hacker News",
+      "claim": "Accessing Show HN content without JavaScript",
+      "reason": "judge(faithfulness=5, signal_honesty=4, tags=['not_novel']): Blurb correctly mirrors the simple technical note from the source.",
+      "tag": "REJECTED BY GATE"
+    },
+    {
+      "source": "Hacker News",
+      "claim": "Crusader Kings III and AI Use",
+      "reason": "Backup candidate failed Gate 1 or Gate 2",
+      "tag": "REJECTED BY GATE"
+    },
+    {
+      "source": "GitHub Trending AI",
+      "claim": "awesome-free-ai-apis: 3,992+ live truth-audited free AI, Photo/Video Gen, Parsing/SERP",
+      "reason": "Backup candidate failed Gate 1 or Gate 2",
+      "tag": "REJECTED BY GATE"
+    },
+    {
+      "source": "GitHub Trending AI",
+      "claim": "paddock: #1 open-source platform for building self-improving, always-on a",
+      "reason": "Backup candidate failed Gate 1 or Gate 2",
+      "tag": "REJECTED BY GATE"
+    }
+  ],
+  "scorecard": {
+    "issue_date": "2027-01-02",
+    "product_name": "SourceProof AI",
+    "status": "ready",
+    "stories_considered": 28,
+    "per_source_counts": {
+      "GitHub Trending AI": 12,
+      "Hacker News": 10,
+      "The Verge AI": 3,
+      "Hugging Face Trending": 2,
+      "TechCrunch AI": 1
+    },
+    "items_published": 6,
+    "items_dropped": 4,
+    "overall_score": 4.67,
+    "faithfulness_avg": 5.0,
+    "signal_honesty_avg": 4.86,
+    "newsworthiness_avg": 3.43,
+    "clarity_avg": 5.0,
+    "suspicious_leniency": false,
+    "quality_flags": [],
+    "heal_iterations": 2,
+    "heal_actions": [
+      {
+        "article_id": "f3b40e92-96b5-4319-8217-9b6b49ebcd44",
+        "iteration": 1,
+        "action": "revised",
+        "reason": "judge(faithfulness=2, signal_honesty=2, tags=['hallucination', 'stale', 'not_novel']): The blurb generalizes a minimal text snippet into a platform infrastructure update story, introducing speculative or unsupported phrasing ('updated its technical infrastructure')."
+      },
+      {
+        "article_id": "f3b40e92-96b5-4319-8217-9b6b49ebcd44",
+        "iteration": 2,
+        "action": "revised",
+        "reason": "judge(faithfulness=5, signal_honesty=3, tags=['stale']): The blurb directly and accurately maps to the short source text snippet."
+      },
+      {
+        "article_id": "f3b40e92-96b5-4319-8217-9b6b49ebcd44",
+        "iteration": 2,
+        "action": "dropped",
+        "reason": "judge(faithfulness=5, signal_honesty=4, tags=['not_novel']): Blurb correctly mirrors the simple technical note from the source."
+      },
+      {
+        "article_id": "a2e76d4d-73bf-4853-9965-58941718d99b",
+        "iteration": 2,
+        "action": "dropped",
+        "reason": "Backup candidate failed Gate 1 or Gate 2"
+      },
+      {
+        "article_id": "3437cdd4-8dff-4ebb-9501-166852644b8e",
+        "iteration": 2,
+        "action": "dropped",
+        "reason": "Backup candidate failed Gate 1 or Gate 2"
+      },
+      {
+        "article_id": "33b330f3-ce58-4965-848f-71e999505e32",
+        "iteration": 2,
+        "action": "dropped",
+        "reason": "Backup candidate failed Gate 1 or Gate 2"
+      }
+    ],
+    "dropped_reasons": [
+      {
+        "title": "Accessing Show HN content without JavaScript",
+        "reason": "judge(faithfulness=5, signal_honesty=4, tags=['not_novel']): Blurb correctly mirrors the simple technical note from the source."
+      },
+      {
+        "title": "Crusader Kings III and AI Use",
+        "reason": "Backup candidate failed Gate 1 or Gate 2"
+      },
+      {
+        "title": "awesome-free-ai-apis: 3,992+ live truth-audited free AI, Photo/Video Gen, Parsing/SERP",
+        "reason": "Backup candidate failed Gate 1 or Gate 2"
+      },
+      {
+        "title": "paddock: #1 open-source platform for building self-improving, always-on a",
+        "reason": "Backup candidate failed Gate 1 or Gate 2"
+      }
+    ],
+    "signal_distribution": {
+      "Research result": 1,
+      "Single-source / rumor": 5
+    },
+    "models": {
+      "ranker": "gemini-3.5-flash-lite",
+      "extractor": "gemini-3.5-flash-lite",
+      "writer": "gemini-3.1-flash-lite",
+      "reviser": "gemini-3.1-flash-lite",
+      "judge": "gemini-2.5-flash",
+      "judge_2": "openai/gpt-oss-120b",
+      "improver": "gemini-2.5-flash"
+    },
+    "prompt_versions": {
+      "rank": "v1",
+      "extract_claims": "v1",
+      "extract_promises": "v1",
+      "signal": "v1",
+      "novelty": "v1",
+      "write": "v1",
+      "lens": "v1",
+      "editor": "v1",
+      "judge": "v1",
+      "revise": "v1",
+      "improver": "v1"
+    }
+  }
+}
